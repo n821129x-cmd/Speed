@@ -20,7 +20,7 @@ object Card {
         if (s.over) return false
         val d = n.meters ?: Int.MAX_VALUE
         if (n.important && d <= 300) return true
-        if (s.cam != null || s.section != null) return n.important && d <= 1000 && d < (s.cam?.meters ?: Int.MAX_VALUE)
+        if (s.cam != null || s.section != null) return n.important && d <= 1000 && d < (if (s.cam != null) s.meters else Int.MAX_VALUE)
         return true
     }
 }
