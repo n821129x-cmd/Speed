@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""下載官方原始資料到 data/raw/。單一來源失敗時保留舊檔，不中斷其他來源。"""
+import os, ssl, sys, time, urllib.parse, urllib.request
+
+RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "raw")
+UA = {"User-Agent": "Mozilla/5.0 (speedcam open-data build; github.com/n821129x-cmd/Speed)"}
+
+# 警政署「測速執法設置點」 https://data.gov.tw/dataset/7320 （每日更新，含國道與區間測速）
+NPA = ("https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/"
+       "EA5E6FCD-B82D-43B7-A5CF-E9893253187E/resource/7619119A-BA1B-4BF7-B6CB-69527C1D1F40/download")
+# 公路局「省道里程坐標」 https://data.gov.tw/dataset/7040 （用來換算區間測速起訖點）
+THB = "https://www.thb.gov.tw/Common/ThbOpenDataService.ashx?SN=484&format=4&rel=156905"
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+
+# OpenStreetMap（ODbL）：避車彎、旁邊的車道（方向與速限）、里程牌、區間測速隧道
+Q_BAYS = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
+nwr["highway"="emergency_bay"](area.tw)->.b;.b out geom;
+way["highway"~"^(motorway|trunk)$"](around.b:45);out geom;"""
+Q_MISC = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
+node["highway"="milestone"](area.tw);out;
+way["tunnel"]["highway"]["name"~"自強隧道|辛亥隧道|瑪陵|東澳隧道|觀音隧道|谷風隧道|中仁隧道|仁水隧道|草埔"](area.tw);out geom;"""
+Q_MOTORWAY = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
+way["highway"="motorway"]["maxspeed"](area.tw);out geom;"""
+
+
+def get(url, data=None, tries=3, relaxed=False):
+    ctx = ssl.create_default_context()
+    if relaxed:  # 部分政府憑證缺 Subject Key Identifier：只放寬該項嚴格檢查，仍驗證憑證鏈
+        ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    for n in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=UA), timeout=300, context=ctx) as r:
+                return r.read()
+        except Exception as e:
+            print(f"  第 {n+1} 次失敗：{e}", file=sys.stderr)
+            time.sleep(15 * (n + 1))
+    return None
+
+
+def save(name, blob, min_size):
+    if not blob or len(blob) < min_size:
+        print(f"✗ {name} 失敗，沿用舊檔")
+        return False
+    with open(os.path.join(RAW, name), "wb") as f:
+        f.write(blob)
+    print(f"✓ {name} {len(blob):,} bytes")
+    return True
+
+
+def overpass(q):
+    for u in OVERPASS:
+        b = get(u, urllib.parse.urlencode({"data": q}).encode(), tries=2)
+        if b and b.lstrip().startswith(b"{"):
+            return b
+    return None
+
+
+if __name__ == "__main__":
+    os.makedirs(RAW, exist_ok=True)
+    save("npa_7320.csv", get(NPA, relaxed=True), 50_000)
+    save("thb_7040.csv", get(THB, relaxed=True), 100_000)
+    save("osm_bays.json", overpass(Q_BAYS), 300)
+    save("osm_misc.json", overpass(Q_MISC), 300)
+    save("osm_motorway.json", overpass(Q_MOTORWAY), 10_000)

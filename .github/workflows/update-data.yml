@@ -1,0 +1,26 @@
+name: 更新測速點資料
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths: [ 'tools/fetch_data.py' ]
+
+permissions:
+  contents: write
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 下載官方資料
+        run: python3 tools/fetch_data.py
+      - name: 存回專案
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "更新測速點原始資料"
+          git pull --rebase origin main
+          git push origin HEAD:main
