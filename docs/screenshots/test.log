@@ -1,0 +1,53 @@
+Performing Streamed Install
+Success
+Starting: Intent { cmp=tw.tcri.speedcam/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: tw.tcri.speedcam/.MainActivity
+TotalTime: 6191
+WaitTime: 6364
+Complete
+slide 47 1611 1033 1790
+  * ServiceRecord{b7251a1 u0 tw.tcri.speedcam/.SpeedService}
+    isForeground=true foregroundId=1 types=00000008 foregroundNoti=Notification(channel=speedcam shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x6a color=0x00000000 actions=1 vis=PRIVATE)
+      active=true
+      state=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=0.0, updated=74672, actions=1543, custom actions=[Action:mName='道路：自動, mIcon=2131165294, mExtras=null, Action:mName='關閉聲音, mIcon=2131165311, mExtras=null], active item id=-1, error=null}
+      metadata: size=6, description=122 km/h, 附近沒有測速點, null
+      active=false
+      state=PlaybackState {state=ERROR(7), position=0, buffered position=0, speed=0.0, updated=28814, actions=0, custom actions=[], active item id=-1, error=Bluetooth audio disconnected}
+      metadata: null
+      tw.tcri.speedcam/tw.tcri.speedcam.NavListener:com.google.android.as/com.google.android.apps.miphone.aiai.common.notification.service.AiAiNotificationListenerService:com.google.android.apps.nexuslauncher/com.android.launcher3.notification.NotificationListener (user: 0 isPrimary: true)
+      userId=0 value={tw.tcri.speedcam/tw.tcri.speedcam.NavListener, com.google.android.as/com.google.android.apps.miphone.aiai.common.notification.service.AiAiNotificationListenerService, com.google.android.apps.nexuslauncher/com.android.launcher3.notification.NotificationListener}
+      ComponentInfo{tw.tcri.speedcam/tw.tcri.speedcam.NavListener}
+--- crash
+12-28 17:33:38.688  6170  6170 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-28 17:33:38.691  6170  6170 I AndroidRuntime: Using default boot image
+12-28 17:33:38.691  6170  6170 I AndroidRuntime: Leaving lock profiling enabled
+12-28 17:33:38.780  6170  6170 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-28 17:33:39.887  6170  6170 D AndroidRuntime: Shutting down VM
+12-28 17:33:49.384  6273  6273 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-28 17:33:49.391  6273  6273 I AndroidRuntime: Using default boot image
+12-28 17:33:49.391  6273  6273 I AndroidRuntime: Leaving lock profiling enabled
+12-28 17:33:49.544  6273  6273 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-28 17:33:50.764  6273  6273 D AndroidRuntime: Shutting down VM
+12-28 17:34:11.237  6461  6461 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-28 17:34:11.247  6461  6461 I AndroidRuntime: Using default boot image
+12-28 17:34:11.247  6461  6461 I AndroidRuntime: Leaving lock profiling enabled
+12-28 17:34:11.393  6461  6461 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-28 17:34:12.449  6461  6461 D AndroidRuntime: Shutting down VM
+12-28 17:34:13.365  6483  6483 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-28 17:34:13.368  6483  6483 I AndroidRuntime: Using default boot image
+12-28 17:34:13.368  6483  6483 I AndroidRuntime: Leaving lock profiling enabled
+12-28 17:34:13.438  6483  6483 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-28 17:34:14.463  6483  6483 D AndroidRuntime: Shutting down VM
+12-28 17:34:16.436  6505  6505 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-28 17:34:16.439  6505  6505 I AndroidRuntime: Using default boot image
+12-28 17:34:16.439  6505  6505 I AndroidRuntime: Leaving lock profiling enabled
+12-28 17:34:16.506  6505  6505 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-28 17:34:17.573  6505  6505 D AndroidRuntime: Shutting down VM
+12-28 17:34:19.815  6528  6528 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-28 17:34:19.818  6528  6528 I AndroidRuntime: Using default boot image
+12-28 17:34:19.818  6528  6528 I AndroidRuntime: Leaving lock profiling enabled
+12-28 17:34:19.883  6528  6528 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-28 17:34:20.929  6528  6528 D AndroidRuntime: Shutting down VM
+crash lines: 0
