@@ -27,7 +27,9 @@ Android App，也能顯示在 Android Auto 的音樂小卡片。
 | 省道里程 | 公路局 https://data.gov.tw/dataset/7040 |
 | 國道線形、速限 | OpenStreetMap（ODbL） |
 
-更新資料：Actions →「更新測速點資料」→ Run workflow，完成後在 App 按「更新資料」。
+更新資料：每週一 03:17（台灣時間）自動抓警政署最新資料，App 每天自動檢查並下載。要立刻更新，到 Actions →「更新測速點資料」→ Run workflow。避車彎清單需手動更換檔案。
+
+官方檔案抓不到或筆數驟減時，會停止更新並沿用上一版。
 
 `tools/build_cameras.py` 會把「往南」這類名目方向換算成道路實際走向、用里程換算區間起訖點，並校正原始資料中標錯的國道座標。
 

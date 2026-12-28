@@ -71,6 +71,7 @@ class SpeedService : Service(), LocationListener {
             NotificationChannel(CH_ID, "測速偵測", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
         )
         CameraRepo.load(this)
+        CameraRepo.autoUpdate(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

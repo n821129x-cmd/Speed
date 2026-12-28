@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""下載官方原始資料到 data/raw/。單一來源失敗時保留舊檔，不中斷其他來源。"""
+"""
+下載官方原始資料到 data/raw/。
+  python3 tools/fetch_data.py         只抓警政署測速點（每週排程用）
+  python3 tools/fetch_data.py --all   連同省道里程與 OpenStreetMap 一起更新
+單一來源失敗時保留舊檔；警政署抓不到則以失敗結束。
+"""
 import os, ssl, sys, time, urllib.parse, urllib.request
 
 RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "raw")
@@ -58,7 +63,11 @@ def overpass(q):
 
 if __name__ == "__main__":
     os.makedirs(RAW, exist_ok=True)
-    save("npa_7320.csv", get(NPA, relaxed=True), 50_000)
+    ok = save("npa_7320.csv", get(NPA, relaxed=True), 50_000)
+    if not ok:
+        sys.exit("警政署資料下載失敗，保留原資料")
+    if "--all" not in sys.argv:
+        sys.exit(0)
     save("thb_7040.csv", get(THB, relaxed=True), 100_000)
     save("osm_bays.json", overpass(Q_BAYS), 300)
     save("osm_elevated.json", overpass(Q_ELEVATED), 10_000)

@@ -1,13 +1,19 @@
 name: 更新測速點資料
 
 on:
+  schedule:
+    - cron: '17 19 * * 0'     # 每週一 03:17（台灣時間）
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths: [ 'tools/fetch_data.py', 'tools/build_cameras.py' ]
+    inputs:
+      all:
+        description: 連同省道里程與 OpenStreetMap 一起更新（較慢，平時不需要）
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+
+concurrency: update-data
 
 jobs:
   data:
@@ -15,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 下載官方資料
-        run: python3 tools/fetch_data.py
+        run: python3 tools/fetch_data.py ${{ inputs.all && '--all' || '' }}
       - name: 整理成 App 用的檔案
         run: python3 tools/build_cameras.py
       - name: 存回專案
@@ -23,6 +29,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data app/src/main/assets/cameras.csv
-          git diff --cached --quiet || git commit -m "更新測速點原始資料"
+          git diff --cached --quiet && { echo "資料沒有變動"; exit 0; }
+          git diff --cached --stat
+          git commit -m "自動更新測速點資料"
           git pull --rebase origin main
           git push origin HEAD:main

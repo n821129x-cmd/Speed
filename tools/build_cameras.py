@@ -421,6 +421,16 @@ def main():
         classify(o, above)
         st["並行"] += o["stack"]
 
+    # 官方檔案若殘缺，寧可沿用上一版
+    if os.path.exists(OUT):
+        old = defaultdict(int)
+        for r in csv.DictReader(open(OUT, encoding="utf-8")):
+            old[r["類型"]] += 1
+        for k, v in old.items():
+            now = sum(o["kind"] == k for o in out)
+            if now < v * 0.85:
+                sys.exit(f"{k} 由 {v} 筆降為 {now} 筆，疑似資料不完整，停止更新")
+
     n = defaultdict(int)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8", newline="") as f:

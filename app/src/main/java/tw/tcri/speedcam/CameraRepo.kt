@@ -1,11 +1,14 @@
 package tw.tcri.speedcam
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
+import kotlin.concurrent.thread
 import kotlin.math.floor
 
 enum class Kind(val label: String) {
@@ -50,6 +53,9 @@ object CameraRepo {
     private const val ASSET = "cameras.csv"
     private const val FILE_NAME = "cameras_v2.csv"
     private const val PREF_VER = "data_ver"
+    private const val PREF_CHECK = "data_checked"
+    private const val CHECK_EVERY_MS = 24 * 3600_000L
+    @Volatile private var checking = false
 
     private fun key(lat: Double, lon: Double): Long {
         val a = floor(lat / CELL).toLong() + 100000L
@@ -67,7 +73,7 @@ object CameraRepo {
         // 裝了新版 App 後，內建資料比舊的下載檔新，捨棄下載檔
         if (local.exists() && sp.getLong(PREF_VER, 0) != appVersion(ctx)) local.delete()
         if (local.exists()) {
-            sourceNote = "線上更新"
+            sourceNote = "更新於 " + day(local.lastModified())
             if (ingest(decode(local.readBytes())) > 0) return
             local.delete()
         }
@@ -75,8 +81,31 @@ object CameraRepo {
         ingest(decode(ctx.assets.open(ASSET).use { it.readBytes() }))
     }
 
-    /** 從網路下載 CSV，解析成功才覆蓋本機檔並重載。請在背景執行緒呼叫 */
-    fun update(ctx: Context, urlStr: String): Int {
+    private fun day(ms: Long) = java.text.SimpleDateFormat("M/d", java.util.Locale.US).format(java.util.Date(ms))
+
+    /**
+     * 自動更新：開啟 App 或開始偵測時呼叫，每天最多檢查一次，失敗就下次再試。
+     * 偵測中只先存檔，下次啟動才換用，避免行車途中資料變動。
+     */
+    fun autoUpdate(ctx: Context, onDone: () -> Unit = {}) {
+        val app = ctx.applicationContext
+        val sp = app.getSharedPreferences("speedcam", Context.MODE_PRIVATE)
+        val since = System.currentTimeMillis() - sp.getLong(PREF_CHECK, 0)
+        if (checking || since in 0 until CHECK_EVERY_MS) return
+        checking = true
+        thread {
+            val ok = try { update(app, Prefs.url(app), guard = true, apply = { !DriveBus.running }); true }
+            catch (e: Exception) { false }
+            checking = false
+            if (ok) Handler(Looper.getMainLooper()).post(onDone)
+        }
+    }
+
+    /**
+     * 從網路下載 CSV，解析成功才覆蓋本機檔。請在背景執行緒呼叫。
+     * guard：筆數比現有資料少太多時視為異常，不採用。
+     */
+    fun update(ctx: Context, urlStr: String, guard: Boolean = false, apply: () -> Boolean = { true }): Int {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 30000
@@ -91,12 +120,15 @@ object CameraRepo {
         }
         val n = parse(text).size
         if (n == 0) throw IllegalStateException("解析後 0 筆，請確認欄位名稱")
+        if (guard && n < count * 0.7) throw IllegalStateException("只有 $n 筆，疑似不完整")
         synchronized(this) {
             File(ctx.filesDir, FILE_NAME).writeBytes(text.toByteArray(Charsets.UTF_8))
             ctx.getSharedPreferences("speedcam", Context.MODE_PRIVATE)
-                .edit().putLong(PREF_VER, appVersion(ctx)).apply()
-            sourceNote = "線上更新"
-            ingest(text)
+                .edit().putLong(PREF_VER, appVersion(ctx)).putLong(PREF_CHECK, System.currentTimeMillis()).apply()
+            if (apply()) {
+                sourceNote = "更新於 " + day(System.currentTimeMillis())
+                ingest(text)
+            }
         }
         return n
     }

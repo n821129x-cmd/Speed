@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity() {
         window.decorView.postDelayed({ if (!isDestroyed) showNotes() }, 2500)   // 語音引擎就緒後更新說明
         showNotes()
         render()
+        CameraRepo.autoUpdate(this) { if (!isDestroyed) { showDataInfo(); render() } }
     }
 
     override fun onStop() {
@@ -274,7 +275,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDataInfo(extra: String = "") {
         val c = CameraRepo.counts
         v<TextView>(R.id.rowDataNote).text =
-            (if (extra.isEmpty()) "" else "$extra\n") + "固定 ${c[Kind.FIXED] ?: 0}・區間 ${c[Kind.SECTION] ?: 0}・避車彎 ${c[Kind.BAY] ?: 0}（${CameraRepo.sourceNote}）"
+            (if (extra.isEmpty()) "" else "$extra\n") + "固定 ${c[Kind.FIXED] ?: 0}・區間 ${c[Kind.SECTION] ?: 0}・避車彎 ${c[Kind.BAY] ?: 0}（${CameraRepo.sourceNote}）\n每天自動檢查，按這裡可立即更新"
     }
 
     private fun updateData() {
