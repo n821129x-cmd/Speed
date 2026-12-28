@@ -3,7 +3,7 @@
 import os, ssl, sys, time, urllib.parse, urllib.request
 
 RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "raw")
-UA = {"User-Agent": "Mozilla/5.0 (speedcam open-data build; github.com/n821129x-cmd/Speed)", "Accept": "*/*"}
+UA = {"User-Agent": "SpeedCam-data-build/2.0 (+https://github.com/n821129x-cmd/Speed)", "Accept": "*/*"}
 
 # 警政署「測速執法設置點」 https://data.gov.tw/dataset/7320 （每日更新，含國道與區間測速）
 NPA = ("https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/"
@@ -14,8 +14,9 @@ OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private
             "https://overpass.kumi.systems/api/interpreter"]
 
 # OpenStreetMap（ODbL）：避車彎、國道車道（方向與速限）、里程牌、區間測速隧道
-Q_BAYS = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
-nwr["highway"="emergency_bay"](area.tw);out tags center;"""
+BBOX = "21.8,118.1,26.5,122.2"
+Q_BAYS = f"""[out:json][timeout:200];(node["highway"="emergency_bay"]({BBOX});way["highway"="emergency_bay"]({BBOX}););out tags center;"""
+Q_ELEVATED = f"""[out:json][timeout:200];way["highway"~"^(motorway|trunk)$"]["bridge"]({BBOX});out tags geom;"""
 Q_MISC = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
 node["highway"="milestone"](area.tw);out;
 way["tunnel"]["highway"]["name"~"自強隧道|辛亥隧道|瑪陵|東澳隧道|觀音隧道|谷風隧道|中仁隧道|仁水隧道|草埔"](area.tw);out geom;"""
@@ -60,5 +61,6 @@ if __name__ == "__main__":
     save("npa_7320.csv", get(NPA, relaxed=True), 50_000)
     save("thb_7040.csv", get(THB, relaxed=True), 100_000)
     save("osm_bays.json", overpass(Q_BAYS), 300)
+    save("osm_elevated.json", overpass(Q_ELEVATED), 10_000)
     save("osm_misc.json", overpass(Q_MISC), 300)
     save("osm_motorway.json", overpass(Q_MOTORWAY), 10_000)
