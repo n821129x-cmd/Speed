@@ -24,8 +24,22 @@ data class NavStep(
                 Action.EXIT, Action.RAMP -> (s?.let { "靠$it " } ?: "") + action.label
                 Action.FORK -> s?.let { "靠$it" } ?: raw
                 Action.TURN -> if (raw.contains("迴轉")) "迴轉" else s?.let { "${it}轉" } ?: raw
-                Action.OTHER -> raw
+                Action.OTHER -> if (CONTINUE.containsMatchIn(raw)) "繼續直行" else raw
             }
+        }
+
+    internal companion object {
+        /** 實際格式：「沿著國道1號繼續行駛」 */
+        val CONTINUE = Regex("沿著?(.+?)(?:繼續)?(?:行駛|直行)|繼續直行")
+    }
+
+    /** 語音用：只念前兩個地名，並略過純數字的路線編號 */
+    val spokenPlace: String
+        get() {
+            val m = NavParser.EXIT_NO.find(place)
+            val names = (if (m != null) place.substring(m.range.last + 1) else place)
+                .split('、', '/', '／', '・').map { it.trim() }.filter { it.isNotEmpty() && !it.matches(Regex("[\\d甲乙]+")) }.take(2)
+            return (listOfNotNull(m?.let { "${it.groupValues[1]} 號出口" }) + names).joinToString("，")
         }
 
     /** 判斷是否同一個路口 */
@@ -33,7 +47,7 @@ data class NavStep(
 }
 
 /**
- * 解析導航通知文字。關鍵字依實際錄到的通知修正；測試放在 NavParserTest。
+ * 解析導航通知文字。格式已用 Google 地圖（繁中、國1南向往台南）實際錄到的通知核對；測試放在 NavParserTest。
  */
 object NavParser {
     private val DIST = Regex("(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s*(公里|公尺|km|m)(?![a-zA-Z])", RegexOption.IGNORE_CASE)
@@ -46,6 +60,8 @@ object NavParser {
     private val RIGHT = Regex("靠右|右轉|向右|右側|\\bright\\b", RegexOption.IGNORE_CASE)
     private val PLACE = Regex("[^\\s，,。・·:：（）()／/]{1,12}?(?:系統)?(?:交流道|服務區|休息站|端)")
     private val TOWARD = Regex("(?:往|朝|走|進入|接)([^，,。]{1,16})")
+
+    internal val EXIT_NO = Regex("(\\d+[A-Za-z]?)\\s*號出口")
 
     fun distance(text: String): Int? {
         val m = DIST.find(text) ?: return null
@@ -82,7 +98,13 @@ object NavParser {
         val l = LEFT.containsMatchIn(raw); val r = RIGHT.containsMatchIn(raw)
         val side = if (action == NavStep.Action.OTHER || l == r) null else if (l) NavStep.Side.LEFT else NavStep.Side.RIGHT
         val cleaned = raw.replace(Regex("下交流道|上交流道|交流道出口"), " ")
-        val place = PLACE.find(cleaned)?.value?.replace(Regex("^(靠[左右]|前往|往|朝|走|從|在|於|進入)+"), "")
+        // 實際格式：「324 號出口 大灣 / 臺南 / 180」
+        val exitNo = EXIT_NO.find(raw)
+        val road = NavStep.CONTINUE.find(raw)?.groupValues?.get(1)?.trim().orEmpty()
+        val place = if (exitNo != null) (listOf("${exitNo.groupValues[1]} 號出口 " + raw.substring(exitNo.range.last + 1).trim().trimStart('，', ','))
+                .first().split('/').joinToString("、") { it.trim() }).trim()
+            else if (action == NavStep.Action.OTHER) road
+            else PLACE.find(cleaned)?.value?.replace(Regex("^(靠[左右]|前往|往|朝|走|從|在|於|進入)+"), "")
             ?: TOWARD.find(cleaned)?.groupValues?.get(1)?.trim() ?: ""
         return NavStep(meters, action, side, place, raw)
     }
@@ -105,7 +127,7 @@ class NavAnnouncer {
         val t = STAGES.firstOrNull { d <= it } ?: return null
         if (t in said) return null
         said.addAll(STAGES.filter { it >= t })
-        val what = s.instruction.replace(" ", "，") + if (s.place.isEmpty()) "" else "，${s.place}"
+        val what = s.instruction.replace(" ", "，") + if (s.spokenPlace.isEmpty()) "" else "，${s.spokenPlace}"
         return when (t) {
             300 -> what
             else -> "前方 ${if (d >= 1000) "%.1f".format(java.util.Locale.US, d / 1000.0).removeSuffix(".0") + " 公里" else "$d 公尺"}，$what"

@@ -5,9 +5,20 @@ import org.junit.Test
 import tw.tcri.speedcam.NavStep.Action.*
 import tw.tcri.speedcam.NavStep.Side.*
 
-/** 樣本為推測格式；實際錄到通知後，把原文加進來即可 */
+/** realNotifications 為實際錄到的通知，其餘為推測格式 */
 class NavParserTest {
     private fun p(a: String, b: String?) = NavParser.parse(a, b)!!
+
+    @Test fun realNotifications() {
+        val s = p("4.6 公里", "324 號出口 Dawan / Tainan  / 180")
+        assertEquals(4600, s.meters); assertEquals(EXIT, s.action); assertNull(s.side)
+        assertEquals("324 號出口 Dawan、Tainan、180", s.place)
+        assertEquals("324 號出口，大灣，臺南", p("800 公尺", "324 號出口 大灣 / 臺南 / 180").spokenPlace)
+        assertEquals("前方 800 公尺，下交流道，324 號出口，大灣，臺南", NavAnnouncer().next(p("800 公尺", "324 號出口 大灣 / 臺南 / 180")))
+        val c = p("13 公里", "沿著國道1號繼續行駛")
+        assertEquals(OTHER, c.action); assertEquals("國道1號", c.place); assertEquals("繼續直行", c.instruction); assertFalse(c.important)
+        assertNull(p("", "國道1號").meters)
+    }
 
     @Test fun exits() {
         val s = p("800 公尺", "靠右下交流道，前往五股交流道")

@@ -2,6 +2,11 @@ name: 模擬器實機測試
 
 on:
   workflow_dispatch:
+    inputs:
+      nav:
+        description: 連 Google 地圖實際導航一起測（多約 6 分鐘）
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,7 +34,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
-          script: bash tools/device_test.sh
+          script: NAV=${{ inputs.nav }} bash tools/device_test.sh
       - name: 存回截圖
         if: always()
         run: |

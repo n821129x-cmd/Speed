@@ -1,7 +1,7 @@
 #!/bin/bash
 # 在模擬器安裝 App，餵入國1南向的行車軌跡，檢查服務、告警、小視窗與媒體卡片
 exec </dev/null
-P=tw.tcri.speedcam; O=docs/screenshots; rm -rf $O; mkdir -p $O; LOG=$O/test.log; : > $LOG
+P=tw.tcri.speedcam; O=docs/screenshots; mkdir -p $O; LOG=$O/test.log; : > $LOG
 which convert >/dev/null || sudo apt-get install -qq -y imagemagick >/dev/null
 say(){ echo "== $*" | tee -a $LOG; }
 shot(){ adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -resize 540x $O/$1.png; }
@@ -70,6 +70,7 @@ adb shell cmd uimode night yes; sleep 3; demo demoFork 11-dark
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 3; demo demoFixed 12-land
 adb shell settings put system user_rotation 0; adb shell cmd uimode night no; sleep 2
 
+if [ "$NAV" = true ]; then
 say "走哪條：以 Google 地圖實際導航國1南向 → 台南"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 4       # 收起小視窗
 adb shell appops set $P SYSTEM_ALERT_WINDOW ignore
@@ -103,8 +104,11 @@ adb shell dumpsys notification --noredact | grep -A60 "pkg=com.google.android.ap
 adb shell run-as $P cat files/nav_log.txt 2>/dev/null | tee -a $LOG
 alerts | tee -a $LOG
 kill $F 2>/dev/null
+fi
 
 say "閃退紀錄"
 adb logcat -d -b crash | grep -A12 "$P" | tee -a $LOG
 echo "本 App 閃退次數: $(adb logcat -d -b crash | grep -c "Process: $P")" | tee -a $LOG
+say "車機介面測試"
+gradle connectedDebugAndroidTest --no-daemon -q > /tmp/it.log 2>&1 && echo "通過" | tee -a $LOG || { echo "失敗" | tee -a $LOG; grep -E "Assertion|逾時|FAILED|e: |error" /tmp/it.log | cut -c1-300 | sed -n 1,20p | tee -a $LOG; }
 exit 0

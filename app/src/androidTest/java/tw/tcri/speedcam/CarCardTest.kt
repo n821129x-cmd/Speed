@@ -1,0 +1,78 @@
+package tw.tcri.speedcam
+
+import android.Manifest
+import android.content.ComponentName
+import android.media.MediaMetadata
+import android.media.browse.MediaBrowser
+import android.media.session.MediaController
+import android.media.session.PlaybackState
+import android.os.Build
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** 用和 Android Auto 相同的介面（MediaBrowser／MediaController）操作小卡片 */
+@RunWith(AndroidJUnit4::class)
+class CarCardTest {
+    private val ins = InstrumentationRegistry.getInstrumentation()
+    private val ctx = ins.targetContext
+
+    @Before fun grant() {
+        val p = arrayListOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS)
+        p.forEach { ins.uiAutomation.grantRuntimePermission(ctx.packageName, it) }
+    }
+
+    private fun until(what: String, ms: Long = 8000, ok: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) { if (ok()) return; Thread.sleep(100) }
+        fail("逾時：$what")
+    }
+
+    @Test fun browsePlaySwitchPause() {
+        val connected = CountDownLatch(1); val loaded = CountDownLatch(1)
+        var items: List<MediaBrowser.MediaItem> = emptyList()
+        lateinit var b: MediaBrowser
+        ins.runOnMainSync {
+            b = MediaBrowser(ctx, ComponentName(ctx, CarMediaService::class.java), object : MediaBrowser.ConnectionCallback() {
+                override fun onConnected() { connected.countDown() }
+            }, null)
+            b.connect()
+        }
+        assertTrue("車機無法連線", connected.await(8, TimeUnit.SECONDS))
+        ins.runOnMainSync {
+            b.subscribe(b.root, object : MediaBrowser.SubscriptionCallback() {
+                override fun onChildrenLoaded(id: String, c: MutableList<MediaBrowser.MediaItem>) { items = c; loaded.countDown() }
+            })
+        }
+        assertTrue("清單沒有內容", loaded.await(8, TimeUnit.SECONDS))
+        assertTrue(items.single().isPlayable)
+
+        val c = MediaController(ctx, b.sessionToken)
+        c.transportControls.playFromMediaId(items.single().mediaId, null)
+        until("播放") { c.playbackState?.state == PlaybackState.STATE_PLAYING && DriveBus.running }
+        assertTrue(c.metadata!!.getString(MediaMetadata.METADATA_KEY_TITLE).endsWith("km/h"))
+        assertNotNull(c.metadata!!.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART))
+
+        val before = Prefs.level(ctx)
+        c.transportControls.sendCustomAction("switch_level", null)
+        until("切換高架平面") { Prefs.level(ctx) != before }
+        c.transportControls.sendCustomAction("toggle_sound", null)
+        until("關閉聲音") { Prefs.sound(ctx) == Prefs.SOUND_OFF }
+
+        c.transportControls.pause()
+        until("暫停") { c.playbackState?.state == PlaybackState.STATE_PAUSED && !DriveBus.running }
+
+        c.transportControls.play()
+        until("再次播放") { DriveBus.running }
+        c.transportControls.stop()
+        until("停止") { !DriveBus.running }
+        ins.runOnMainSync { b.disconnect() }
+        Prefs.setLevel(ctx, 0); Prefs.setSound(ctx, Prefs.SOUND_VOICE)
+    }
+}

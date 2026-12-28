@@ -90,6 +90,7 @@ class GaugeView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
         var ww = MeasureSpec.getSize(w)
         if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) ww = min(ww, (MeasureSpec.getSize(h) / 0.80f).toInt())
         ww = min(ww, (380 * dp).toInt())
+        ww = min(ww, ((resources.displayMetrics.heightPixels - 110 * dp) / 0.80f).toInt())   // 橫式時不超出畫面
         setMeasuredDimension(if (MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) MeasureSpec.getSize(w) else ww, (ww * 0.80f).toInt())
     }
 

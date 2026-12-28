@@ -197,7 +197,7 @@ class MainActivity : AppCompatActivity() {
         if (nav != null) {
             v<ImageView>(R.id.imgNav).setImageBitmap(ArtRenderer.navTile(nav, NavBus.icon))
             v<TextView>(R.id.tvNav).text = Texts.navTitle(nav)
-            v<TextView>(R.id.tvNavPlace).text = nav.place.ifEmpty { nav.raw }
+            v<TextView>(R.id.tvNavPlace).text = nav.place.ifEmpty { if (nav.instruction == nav.raw) "" else nav.raw }
         }
 
         val cam = s.cam

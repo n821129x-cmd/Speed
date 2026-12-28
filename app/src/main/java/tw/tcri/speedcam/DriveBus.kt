@@ -17,21 +17,22 @@ object DriveBus {
 
 /** 小卡片現在該顯示哪一種內容 */
 object Card {
-    /** 超速 > 即將到的交流道 > 測速點 > 一般導航 > 時速 */
+    /** 超速 > 300 公尺內的交流道 > 測速點 > 2 公里內的交流道、500 公尺內的轉彎 > 時速 */
     fun navFirst(s: DriveState, n: NavStep?): Boolean {
         if (n == null) return false
         if (!DriveBus.running) return true
         if (s.over) return false
-        val d = n.meters ?: Int.MAX_VALUE
+        val d = n.meters ?: return false
         if (n.important && d <= 300) return true
-        if (s.cam != null || s.section != null) return n.important && d <= 1000 && d < (if (s.cam != null) s.meters else Int.MAX_VALUE)
-        return true
+        if (s.cam != null) return n.important && d <= 1000 && d < s.meters
+        if (s.section != null) return n.important && d <= 1000
+        return if (n.important) d <= 2000 else n.action == NavStep.Action.TURN && d <= 500
     }
 }
 
 /** 畫面、懸浮窗、Android Auto 共用的文字 */
 object Texts {
-    fun distance(m: Int) = if (m >= 1000) String.format(java.util.Locale.US, "%.1f 公里", m / 1000.0) else "$m 公尺"
+    fun distance(m: Int) = if (m >= 1000) String.format(java.util.Locale.US, "%.1f", m / 1000.0).removeSuffix(".0") + " 公里" else "$m 公尺"
 
     fun navTitle(n: NavStep) = (n.meters?.let { distance(it) + " " } ?: "") + n.instruction
 
@@ -43,6 +44,8 @@ object Texts {
         s.section?.let {
             return "區間平均 ${it.avg.toInt()}" + (it.cam.limit?.let { l -> "／限 $l" } ?: "") + "・剩 ${distance(it.remaining.toInt())}"
         }
+        // 交流道還遠時，時速優先，下一步放在第二行
+        NavBus.step?.takeIf { it.important }?.let { return "下一步 ${navTitle(it)}" }
         return "附近沒有測速點"
     }
 }
