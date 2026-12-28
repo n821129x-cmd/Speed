@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <LinearLayout style="@style/Card">
+        <TextView style="@style/Sec" android:text="提醒方式" />
+        <LinearLayout android:id="@+id/rowDistance" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_distance" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="提前提醒距離" />
+                <TextView android:id="@+id/rowDistanceNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segDistance" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        <LinearLayout android:id="@+id/rowSound" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_sound" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="聲音" />
+                <TextView android:id="@+id/rowSoundNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segSound" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        <LinearLayout android:id="@+id/rowPicture" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_picture" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="告警圖" />
+                <TextView android:id="@+id/rowPictureNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segPicture" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        <LinearLayout android:id="@+id/rowVibrate" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_vibrate" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="超速震動" />
+                <TextView android:id="@+id/rowVibrateNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="靜音時也會震動" />
+            </LinearLayout>
+            <androidx.appcompat.widget.SwitchCompat android:id="@+id/swVibrate" android:layout_width="wrap_content" android:layout_height="48dp" android:contentDescription="超速震動" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowBay" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_bay" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="避車彎提醒" />
+                <TextView android:id="@+id/rowBayNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="國道避車彎，可能有臨時測速" />
+            </LinearLayout>
+            <androidx.appcompat.widget.SwitchCompat android:id="@+id/swBay" android:layout_width="wrap_content" android:layout_height="48dp" android:contentDescription="避車彎提醒" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowVoice" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_voice" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="語音聲音" />
+                <TextView android:id="@+id/rowVoiceNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Google 小姐（預設）" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout style="@style/Card">
+        <TextView style="@style/Sec" android:text="試聽告警" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/demoFixed" style="@style/Chip" android:text="固定" />
+            <Button android:id="@+id/demoSection" style="@style/Chip" android:text="區間" />
+            <Button android:id="@+id/demoBay" style="@style/Chip" android:text="避車彎" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/demoOver" style="@style/Chip" android:text="超速" />
+            <Button android:id="@+id/demoExit" style="@style/Chip" android:text="交流道" />
+            <Button android:id="@+id/demoFork" style="@style/Chip" android:text="岔路" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout style="@style/Card">
+        <TextView style="@style/Sec" android:text="走哪條（搭配 Google 地圖）" />
+        <LinearLayout android:id="@+id/rowNav" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_fork" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="讀取導航通知" />
+                <TextView android:id="@+id/rowNavNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowNavVoice" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_sound" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="交流道語音" />
+                <TextView android:id="@+id/rowNavVoiceNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="2 公里、800、300 公尺各講一次" />
+            </LinearLayout>
+            <androidx.appcompat.widget.SwitchCompat android:id="@+id/swNavVoice" android:layout_width="wrap_content" android:layout_height="48dp" android:contentDescription="交流道語音" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowLog" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_log" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="通知紀錄" />
+                <TextView android:id="@+id/rowLogNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="提示不準時，查看或分享原文" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout style="@style/Card">
+        <TextView style="@style/Sec" android:text="顯示位置" />
+        <LinearLayout android:id="@+id/rowAuto" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_car" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Android Auto 設定步驟" />
+                <TextView android:id="@+id/rowAutoNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="第一次使用需要設定一次" />
+            </LinearLayout>
+            <ImageView android:id="@+id/chevAuto" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
+        </LinearLayout>
+        <TextView android:id="@+id/autoSteps" style="@style/B" android:textColor="@color/text" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:paddingBottom="8dp" android:text="@string/auto_steps" />
+        <LinearLayout android:id="@+id/rowBackground" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_test" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="從車機直接啟動" />
+                <TextView android:id="@+id/rowBackgroundNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowPip" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_pip" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="開啟小視窗" />
+                <TextView android:id="@+id/rowPipNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="像影片一樣浮在 Google 地圖上" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowOverlay" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_overlay" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="懸浮膠囊" />
+                <TextView android:id="@+id/rowOverlayNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout style="@style/Card">
+        <TextView style="@style/Sec" android:text="測速點資料" />
+        <LinearLayout android:id="@+id/rowData" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_data" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="更新資料" />
+                <TextView android:id="@+id/rowDataNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <LinearLayout android:id="@+id/rowUrl" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_log" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="資料網址" />
+                <TextView android:id="@+id/rowUrlNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="一般不用改" />
+            </LinearLayout>
+
+        </LinearLayout>
+        <TextView style="@style/B" android:textSize="12sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="@string/credits" />
+    </LinearLayout>
+</LinearLayout>

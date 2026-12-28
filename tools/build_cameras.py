@@ -12,13 +12,13 @@
     因此用里程牌與國道線形換算每一點的實際行進方位。
   * 區間測速原始資料只有一個座標，用文字中的里程換算起點與終點。
 """
-import csv, io, json, math, os, re, sys
+import csv, heapq, io, json, math, os, re, sys
 from collections import defaultdict
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RAW = os.path.join(ROOT, "data", "raw")
 OUT = os.path.join(ROOT, "app", "src", "main", "assets", "cameras.csv")
-FIELDS = ["編號", "類型", "地點", "緯度", "經度", "速限", "行進方位", "方向容差", "終點緯度", "終點經度", "區間長度", "來源"]
+FIELDS = ["編號", "類型", "地點", "緯度", "經度", "速限", "行進方位", "方向容差", "終點緯度", "終點經度", "區間長度", "道路", "高架並行", "來源"]
 
 TOL_ROAD, TOL_NOMINAL = 65, 80     # 換算過線形 / 只有名目方向
 
@@ -161,9 +161,12 @@ class Stakes:
 
 # ---------------------------------------------------------------- 國道線形
 class Motorway:
-    def __init__(self):
+    def __init__(self, *files):
         self.grid = defaultdict(list)
-        els = json.load(open(os.path.join(RAW, "osm_motorway.json"), encoding="utf-8"))["elements"]
+        els = []
+        for fn in files:
+            if os.path.exists(os.path.join(RAW, fn)):
+                els += json.load(open(os.path.join(RAW, fn), encoding="utf-8"))["elements"]
         for w in els:
             t, g = w["tags"], [(p["lat"], p["lon"]) for p in w.get("geometry", [])]
             lim = re.match(r"\d+", t.get("maxspeed", ""))
@@ -199,9 +202,132 @@ def fwy_ref(name):
     return (n if n.isdigit() else FWY.get(n, "")) + (m.group(2) or "")
 
 
+class FreewayKm:
+    """國道里程 -> 座標：以測速點的里程為錨點，沿 OSM 國道線形（單行方向）按比例內插"""
+
+    def __init__(self, fw):
+        self.fw = fw
+        self.next = defaultdict(lambda: defaultdict(list))
+        self.back = defaultdict(lambda: defaultdict(list))
+        for w in json.load(open(os.path.join(RAW, "osm_motorway.json"), encoding="utf-8"))["elements"]:
+            ref = w["tags"].get("ref", "").split(";")[0]
+            g = [(q["lat"], q["lon"]) for q in w.get("geometry", [])]
+            if w["tags"].get("oneway") == "-1":
+                g.reverse()
+            for a, b in zip(g, g[1:]):
+                self.next[ref][a].append((b, dist(a, b)))
+                self.back[ref][b].append((a, dist(a, b)))
+        self.cache = {}
+
+    def path(self, ref, p, q):
+        """沿行車方向從 p 附近走到 q 附近"""
+        k = (ref, p, q)
+        if k in self.cache:
+            return self.cache[k]
+        g = self.next[ref]
+        starts = [n for n in g if abs(n[0] - p[0]) < 0.004 and abs(n[1] - p[1]) < 0.004 and dist(n, p) < 250]
+        limit = dist(p, q) * 1.6 + 1000
+        best, prev, heap = {}, {}, []
+        for n in starts:
+            best[n] = dist(n, p); heapq.heappush(heap, (best[n], n))
+        end = None
+        while heap:
+            d, n = heapq.heappop(heap)
+            if d > best[n] or d > limit:
+                continue
+            if dist(n, q) < 60:
+                end = n; break
+            for m, L in g.get(n, ()):
+                if d + L < best.get(m, 1e18):
+                    best[m] = d + L; prev[m] = n; heapq.heappush(heap, (d + L, m))
+        res = None
+        if end:
+            res = [end]
+            while res[-1] in prev:
+                res.append(prev[res[-1]])
+            res.reverse()
+        self.cache[k] = res
+        return res
+
+    def at(self, ref, km, increasing, skip=None):
+        """回傳 (座標, 行進方位)；increasing = 往南或往東"""
+        v = [x for x in self.fw.get((ref, False), []) if x is not skip and x[1] != skip]
+        lo = [x for x in v if x[0] <= km][-3:][::-1]
+        hi = [x for x in v if x[0] > km][:3]
+        for a in lo:
+            for b in hi:
+                if b[0] - a[0] < 0.05 or not 0.6 < dist(a[1], b[1]) / 1000 / (b[0] - a[0]) < 1.03:
+                    continue
+                s, e = (a, b) if increasing else (b, a)
+                g = self.path(ref, s[1], e[1])
+                if not g or len(g) < 2:
+                    continue
+                total = sum(dist(x, y) for x, y in zip(g, g[1:]))
+                if not 0.9 < total / 1000 / (b[0] - a[0]) < 1.1:
+                    continue
+                want = total * abs(km - s[0]) / (b[0] - a[0])
+                for x, y in zip(g, g[1:]):
+                    L = dist(x, y)
+                    if want <= L and L > 0:
+                        t = want / L
+                        return (x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t), bearing(x, y)
+                    want -= L
+        # 前後沒有可用錨點：從最近的測速點沿主線直行（岔路取轉角最小者）
+        for a in sorted(v, key=lambda x: abs(x[0] - km))[:3]:
+            if abs(a[0] - km) > 15:
+                break
+            h = self.walk(ref, a[1], abs(km - a[0]) * 1000, (km > a[0]) == increasing, increasing)
+            if h:
+                return h
+        return None
+
+    def walk(self, ref, p, want, forward, increasing):
+        g = self.next[ref] if forward else self.back[ref]
+        anchor = self.near_heading(ref, p, increasing)
+        if anchor is None:
+            return None
+        n, h = anchor
+        h = h if forward else (h + 180) % 360
+        for _ in range(4000):
+            opts = [(adiff(bearing(n, m), h), m, L) for m, L in g.get(n, ()) if L > 0]
+            if not opts or min(opts)[0] > 60:
+                return None
+            _, m, L = min(opts)
+            h = bearing(n, m)
+            if want <= L:
+                t = want / L
+                return (n[0] + (m[0] - n[0]) * t, n[1] + (m[1] - n[1]) * t), h if forward else (h + 180) % 360
+            want -= L
+            n = m
+        return None
+
+    def near_heading(self, ref, p, increasing):
+        """p 旁、往里程增加（或減少）方向車道上的節點；走向由同國道其他測速點判斷"""
+        v = self.fw.get((ref, False), [])
+        k = next((x[0] for x in v if x[1] == p), None)
+        o = [x for x in v if k is not None and 0.8 < abs(x[0] - k) < 40 and 0.45 * abs(x[0] - k) - .3 < dist(p, x[1]) / 1000 < 1.03 * abs(x[0] - k) + .3]
+        if o:
+            x = min(o, key=lambda x: abs(x[0] - k))
+            want = bearing(p, x[1]) if (x[0] > k) == increasing else bearing(x[1], p)
+        else:
+            want = {"1": 180, "3": 180, "5": 135}.get(ref, 90)
+            want = want if increasing else (want + 180) % 360
+        best = None
+        for n, e in self.next[ref].items():
+            if abs(n[0] - p[0]) > 0.004 or abs(n[1] - p[1]) > 0.004:
+                continue
+            for m, L in e:
+                if L > 0 and adiff(bearing(n, m), want) < 75:
+                    d = seg_dist(p, n, m)
+                    if d < 80 and (best is None or d < best[0]):
+                        best = (d, n, bearing(n, m))
+        return best and (best[1], best[2])
+
+
 # ---------------------------------------------------------------- 主流程
 def main():
-    stakes, mw = Stakes(), Motorway()
+    stakes, mw = Stakes(), Motorway("osm_motorway.json")
+    above = Motorway("osm_motorway.json", "osm_elevated.json")
     rows = list(csv.DictReader(open(os.path.join(RAW, "npa_7320.csv"), encoding="utf-8-sig")))[1:]
     out, notes = [], []
     st = defaultdict(int)
@@ -236,6 +362,7 @@ def main():
             return guess, TOL_NOMINAL
         return bearing(*min(cand, key=lambda c: c[0])[1][:2]), TOL_ROAD
 
+    fkm = FreewayKm(fw)
     seen = set()
     for r in rows:
         p = (float(r["Latitude"]), float(r["Longitude"]))
@@ -248,6 +375,13 @@ def main():
         d, m = r["direct"].strip(), re.search(r"\d+", r["limit"])
         limit = int(m.group()) if m else ""
         nom = nominal(d)
+
+        # 原始資料有少數國道座標標錯（最遠差兩百多公里）：以里程換算結果校正
+        if city.startswith("國道") and "高架" not in addr and km_of(addr) is not None:
+            h = fkm.at(fwy_ref(city), km_of(addr), d[-1:] in "南東" and d[-1:] != "", skip=p)
+            if h and dist(p, h[0]) > 1500:
+                notes.append((f"座標錯誤 {dist(p, h[0])/1000:.0f} km，已用里程校正", addr))
+                p = h[0]; st["fixed_coord"] += 1
 
         if "區間" in d or "區間" in addr:
             sections(r, p, name, limit, stakes, out, notes, st)
@@ -281,7 +415,11 @@ def main():
             out.append(dict(kind="FIXED", name=name, p=p, limit=lim, b=b, tol=tol, src="警政署"))
             st["FIXED"] += 1
 
-    bays(mw, out, st)
+    bays(mw, out, st, fkm, notes)
+
+    for o in out:
+        classify(o, above)
+        st["並行"] += o["stack"]
 
     n = defaultdict(int)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
@@ -293,7 +431,7 @@ def main():
             e = o.get("end")
             w.writerow([f"{o['kind'][0]}{n[o['kind']]:04d}", o["kind"], re.sub(r"\s+", " ", o["name"]), round(o["p"][0], 6), round(o["p"][1], 6),
                         o["limit"] or "", "" if o["b"] is None else round(o["b"]) % 360, "" if o["b"] is None else o["tol"],
-                        round(e[0], 6) if e else "", round(e[1], 6) if e else "", round(o["len"]) if o.get("len") else "", o["src"]])
+                        round(e[0], 6) if e else "", round(e[1], 6) if e else "", round(o["len"]) if o.get("len") else "", o["road"], 1 if o["stack"] else "", o["src"]])
     print(dict(st)); print("輸出", dict(n), "->", os.path.relpath(OUT, ROOT))
     for a, b in notes:
         print("  ※", a, "｜", b)
@@ -380,26 +518,74 @@ def sections(r, p, name, limit, stakes, out, notes, st):
         notes.append(("區間無法換算終點，只做接近提醒", addr))
 
 
+# ---------------------------------------------------------------- 高架／平面
+EXPRESS = re.compile(r"台(61|62|64|65|66|68|72|74|76|78|82|84|86|88)(甲|乙)?線?(?!\d)")
+
+
+def classify(o, above):
+    """道路層級，以及同位置是否另有高架／平面並行"""
+    nm = norm_road(o["name"])
+    km = km_of(nm)
+    o["stack"] = False
+    if "高架" in nm and not re.search(r"高架(橋|道路?)?(橋下|下方|下[（(]|頭|前)", nm):
+        o["road"] = "UP"
+    elif nm.startswith("國道") or EXPRESS.search(nm) or "快速道路" in nm or "快速公路" in nm:
+        o["road"] = "EXPRESS"
+        # 國1 汐止～楊梅：主線與汐五、五楊高架並行
+        if o["kind"] != "BAY":
+            o["stack"] = fwy_ref(nm) == "1" and km is not None and 10.9 <= km <= 71
+        else:
+            o["stack"] = False
+    else:
+        o["road"] = "GROUND"
+        o["stack"] = bool(above.near(o["p"], 45))
+
+
 # ---------------------------------------------------------------- 避車彎
-def bays(mw, out, st):
+def bays(mw, out, st, fkm, notes):
+    kept = []
+
+    def add(ref, p, b, src, km=None, up=False):
+        if any(dist(p, q) < 150 and adiff(b, bb) < 60 and u == up for q, bb, u in kept):
+            return
+        kept.append((p, b, up))
+        near = [s for _, s in mw.near(p, 60) if s[3] and adiff(bearing(s[0], s[1]), b) < 60]
+        where = ("高架 " if up else "") + f"{km:g}K " if km is not None else ""
+        to = "北東南西"[round(b / 90) % 4]
+        out.append(dict(kind="BAY", name=f"國道{ref}號 {where}避車彎（往{to}）".replace("甲號", "甲"), p=p,
+                        limit=near[0][3] if near else "", b=b, tol=TOL_ROAD, src=src))
+        st["BAY"] += 1
+
+    # 高速公路局「停車彎設置地點」 https://data.gov.tw/dataset/95068 （手動下載放入 data/raw/freeway_bays.csv）
+    f = os.path.join(RAW, "freeway_bays.csv")
+    if os.path.exists(f):
+        raw = open(f, "rb").read()
+        try: text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError: text = raw.decode("cp950", "replace")
+        for r in csv.DictReader(io.StringIO(text)):
+            r = {(k or "").strip(): (v or "").strip() for k, v in r.items() if not isinstance(v, list)}
+            road = next((v for k, v in r.items() if "國道" in k), "")
+            ref = fwy_ref(road if "國道" in road else "國道" + road.replace("國", ""))
+            dr = next((v for k, v in r.items() if "方向" in k), "")
+            kmt = next((v for k, v in r.items() if "里程" in k), "")
+            m = re.search(r"(\d+)\s*[Kk]\s*\+\s*(\d{1,3})", kmt) or re.fullmatch(r"(\d+(?:\.\d+)?)[Kk]", kmt)
+            if not ref or not m or dr not in ("東", "西", "南", "北"):     # 只寫匝道名稱、沒有里程的不納入
+                st["bay_no_km"] += 1; continue
+            km = float(m.group(1)) + (int(m.group(2)) / 1000 if m.lastindex and m.lastindex > 1 else 0)
+            hit = fkm.at(ref, km, dr in "南東")
+            if hit: add(ref, hit[0], hit[1], "高速公路局", km, "高架" in road)
+            else: st["bay_unresolved"] += 1; notes.append(("避車彎里程無法換算", f"{road} {dr} {kmt}"))
+
     f = os.path.join(RAW, "osm_bays.json")
     if not os.path.exists(f):
-        print("※ 沒有避車彎資料"); return
-    kept = []
+        return
     for e in json.load(open(f, encoding="utf-8"))["elements"]:
         c = e.get("center") or e
         p = (c["lat"], c["lon"])
         near = mw.near(p, 60)
-        if not near:
-            st["bay_not_freeway"] += 1; continue
-        _, s = near[0]
-        b = bearing(s[0], s[1])
-        if any(dist(p, q) < 150 and adiff(b, bb) < 60 for q, bb in kept):
-            continue
-        kept.append((p, b))
-        compass = "北東南西"[round(b / 90) % 4]
-        out.append(dict(kind="BAY", name=f"國道{s[2].split(';')[0]}號 避車彎（往{compass}）", p=p, limit=s[3], b=b, tol=TOL_ROAD, src="OpenStreetMap"))
-        st["BAY"] += 1
+        if near:
+            s = near[0][1]
+            add(s[2].split(";")[0], p, bearing(s[0], s[1]), "OpenStreetMap")
 
 
 if __name__ == "__main__":

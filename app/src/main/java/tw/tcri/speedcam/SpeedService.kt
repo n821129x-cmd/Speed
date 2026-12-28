@@ -1,300 +1,233 @@
 package tw.tcri.speedcam
 
-import android.app.*
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.media.AudioAttributes
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
-import kotlin.math.max
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class SpeedService : Service(), LocationListener {
 
     companion object {
-        const val CH_ID = "speedcam"
+        private const val CH_ID = "speedcam"
+        private const val ACTION_STOP = "tw.tcri.speedcam.STOP"
+        private const val GPS_LOST_MS = 5000L
 
-        /** 超速容許值：GPS 誤差 + 儀表誤差，低於此值不叫 */
-        const val TOLERANCE_KMH = 3
-
-        /** 超速持續中，每隔多久再唸一次 */
-        const val OVERSPEED_REPEAT_MS = 8000L
-
-        var running = false; private set
-        var ttsEngineName = ""; private set
-
-        /** 給 Activity 顯示用：速度 km/h、狀態文字、最近測速點文字、是否超速 */
-        var listener: ((Int, String, String, Boolean) -> Unit)? = null
+        fun start(ctx: Context) {
+            val i = Intent(ctx, SpeedService::class.java)
+            ctx.startForegroundService(i)
+        }
+        fun stop(ctx: Context) { ctx.stopService(Intent(ctx, SpeedService::class.java)) }
     }
 
     private lateinit var lm: LocationManager
-    private lateinit var speaker: Speaker
-    private var tone: ToneGenerator? = null
-    private var vib: Vibrator? = null
+    private val announcer by lazy { Announcer.get(this) }
+    private val engine = AlertEngine { la, lo -> CameraRepo.near(la, lo) }
+    private val handler = Handler(Looper.getMainLooper())
 
     private var wm: WindowManager? = null
-    private var overlay: View? = null
-    private var ovSpeed: TextView? = null
-    private var ovInfo: TextView? = null
-
-    private val alerted = HashSet<String>()
-    private var lastOverspeedSpeak = 0L
-    private var overspeedActive = false
-    private var flash = false
+    private var island: IslandView? = null
+    private val redrawIsland: () -> Unit = { island?.set(DriveBus.state, DriveBus.hasFix, NavBus.step) }
+    private var prev: Location? = null
+    private var lastFixAt = 0L
+    private var lastNote = ""
+    private var started = false
 
     override fun onBind(p0: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-
-        speaker = Speaker(this)
-        speaker.init { ttsEngineName = speaker.engineInUse }
-
-        // 提示音走導航聲道，才不會被音樂蓋掉
-        tone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ToneGenerator(AudioManager.STREAM_MUSIC, 100)
-        } else {
-            ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
-        }
-
-        vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        }
-
-        createChannel()
+        announcer   // 先啟動語音引擎，第一次告警才來得及出聲
+        (getSystemService(NotificationManager::class.java)).createNotificationChannel(
+            NotificationChannel(CH_ID, "測速偵測", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
+        )
         CameraRepo.load(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(1, buildNotification("定位中…"))
-        running = true
+        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
-        } catch (e: SecurityException) {
+            val n = buildNotification("等待 GPS 訊號")
+            if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            else startForeground(1, n)
+            if (!started) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+                started = true
+            }
+        } catch (e: Exception) {   // 沒有定位權限，或系統不允許從背景啟動
+            CarSession.error(this, "請先在手機開啟 App 並允許定位")
             stopSelf()
+            return START_NOT_STICKY
         }
-        showOverlay()
+        DriveBus.running = true
+        DriveBus.hasFix = false
+        DriveBus.state = DriveState()
+        DriveBus.status = "等待 GPS 訊號，請到戶外或車上"
+        showIsland()
+        publish()
+        handler.removeCallbacks(watchdog)
+        handler.postDelayed(watchdog, 1000)
         return START_STICKY
     }
 
     override fun onDestroy() {
-        running = false
+        handler.removeCallbacks(watchdog)
         try { lm.removeUpdates(this) } catch (_: Exception) {}
-        hideOverlay()
-        speaker.shutdown()
-        tone?.release()
+        DriveBus.listeners.remove(redrawIsland)
+        island?.let { runCatching { wm?.removeView(it) } }
+        island = null
+        DriveBus.running = false
+        DriveBus.hasFix = false
+        DriveBus.state = DriveState()
+        DriveBus.status = "已停止"
+        DriveBus.notifyChanged()
+        CarSession.publish(this)
         super.onDestroy()
     }
 
-    // ---------- 定位回呼 ----------
+    /** 進隧道或訊號中斷時，不要讓畫面停在舊的時速 */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (DriveBus.hasFix && android.os.SystemClock.elapsedRealtime() - lastFixAt > GPS_LOST_MS) {
+                DriveBus.hasFix = false
+                DriveBus.status = "GPS 訊號中斷（隧道或高架下）"
+                publish()
+            }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    // ---------- 定位 ----------
 
     override fun onLocationChanged(loc: Location) {
-        val kmh = if (loc.hasSpeed()) (loc.speed * 3.6f) else 0f
-        val speed = kmh.roundToInt()
-
-        // 依速度動態調整預警距離：時速 100 → 800 m，時速 40 → 320 m，最低 250 m
-        val warnDist = max(250.0, kmh * 8.0)
-        val heading = if (loc.hasBearing() && kmh > 15f) loc.bearing.toDouble() else null
-
-        var best: Cam? = null
-        var bestDist = Double.MAX_VALUE
-
-        for (cam in CameraRepo.near(loc.latitude, loc.longitude)) {
-            val d = Geo.distance(loc.latitude, loc.longitude, cam.lat, cam.lon)
-            if (d > warnDist * 1.8) { alerted.remove(cam.id); continue }
-
-            if (heading != null) {
-                // 必須在前方（車頭方向 ±55°）
-                val toCam = Geo.bearing(loc.latitude, loc.longitude, cam.lat, cam.lon)
-                if (d > 60 && Geo.angleDiff(heading, toCam) > 55.0) continue
-                // 取締方向須與行進方向一致（±60°）
-                val cb = cam.bearing
-                if (cb != null && Geo.angleDiff(heading, cb.toDouble()) > 60.0) continue
-            }
-            if (d < bestDist) { bestDist = d; best = cam }
+        val p = prev
+        val moved = p?.distanceTo(loc) ?: 0f
+        val dt = if (p == null) 0.0 else (loc.elapsedRealtimeNanos - p.elapsedRealtimeNanos) / 1e9
+        val kmh = when {
+            loc.hasSpeed() -> loc.speed * 3.6
+            dt in 0.5..5.0 -> moved / dt * 3.6
+            else -> 0.0
         }
-
-        var nearText = ""
-        var over = false
-
-        if (best != null) {
-            val lim = best.limit
-            nearText = "${bestDist.roundToInt()} m　${best.name}" + (lim?.let { "　限速 $it" } ?: "")
-
-            // 1. 接近提醒（每個點一次）
-            if (bestDist <= warnDist && alerted.add(best.id)) {
-                approachWarn(bestDist.roundToInt(), lim)
-            }
-
-            // 2. 超速警告（在預警範圍內且超過速限才啟動，會重複提醒直到減速）
-            if (lim != null && bestDist <= warnDist && speed > lim + TOLERANCE_KMH) {
-                over = true
-                nearText += "　⚠ 超速 ${speed - lim}"
-                overspeedWarn(speed, lim)
-            }
+        val heading = when {
+            kmh <= 12 -> null
+            loc.hasBearing() -> loc.bearing.toDouble()
+            p != null && moved > 5 -> Geo.bearing(p.latitude, p.longitude, loc.latitude, loc.longitude)
+            else -> null
         }
-        if (!over) overspeedActive = false
+        prev = loc
+        lastFixAt = android.os.SystemClock.elapsedRealtime()
 
-        val status = "GPS 精度 ±${loc.accuracy.roundToInt()} m　${CameraRepo.count} 點　語音：${speaker.engineInUse}"
-        updateOverlay(speed, best, bestDist, over)
-        listener?.invoke(speed, status, nearText, over)
-        updateNotification("$speed km/h" + if (nearText.isEmpty()) "" else "　前方 $nearText")
+        engine.bayEnabled = Prefs.bay(this)
+        engine.warnFixed = Prefs.distance(this).takeIf { it > 0 }
+        engine.level = Prefs.level(this)
+        val (state, alerts) = engine.update(
+            Fix(loc.elapsedRealtimeNanos / 1_000_000, loc.latitude, loc.longitude, kmh, heading)
+        )
+        // 同一秒多個告警時，只播最重要的一個
+        alerts.maxByOrNull {
+            when (it) {
+                is Alert.Overspeed -> 5
+                is Alert.SectionEnter -> 4
+                is Alert.SectionExit -> 3
+                is Alert.SectionOver -> 2
+                is Alert.Approach -> if (it.cam.kind == Kind.BAY) 0 else 6
+            }
+        }?.let { announcer.play(it) }
+
+        DriveBus.state = state
+        DriveBus.hasFix = true
+        DriveBus.status = "GPS 精度 ±${loc.accuracy.roundToInt()} 公尺"
+        publish()
     }
 
     override fun onProviderDisabled(provider: String) {
-        listener?.invoke(0, "GPS 已關閉，請開啟定位", "", false)
+        DriveBus.hasFix = false
+        DriveBus.status = "手機定位已關閉，請開啟"
+        publish()
     }
     override fun onProviderEnabled(provider: String) {}
     @Deprecated("Deprecated in Java")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
 
-    // ---------- 警示 ----------
-
-    /** 接近測速點：單聲嗶 + 語音一次 */
-    private fun approachWarn(dist: Int, limit: Int?) {
-        tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 300)
-        val msg = "前方 $dist 公尺 測速照相" + (limit?.let { "，速限 $it" } ?: "")
-        speaker.say(msg)
-    }
-
-    /** 超速中：雙聲急促嗶 + 震動 + 插隊語音，每 8 秒重複 */
-    private fun overspeedWarn(speed: Int, limit: Int) {
-        val now = System.currentTimeMillis()
-        val first = !overspeedActive
-        overspeedActive = true
-        if (!first && now - lastOverspeedSpeak < OVERSPEED_REPEAT_MS) return
-        lastOverspeedSpeak = now
-
-        tone?.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 600)
-        vibrate()
-        speaker.say("超速，目前時速 $speed，速限 $limit，請減速", urgent = true)
-    }
-
-    private fun vibrate() {
-        val v = vib ?: return
-        if (!v.hasVibrator()) return
-        val pattern = longArrayOf(0, 200, 120, 200)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            v.vibrate(
-                VibrationEffect.createWaveform(pattern, -1),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-                    .build()
-            )
-        } else {
-            @Suppress("DEPRECATION") v.vibrate(pattern, -1)
+    private fun publish() {
+        DriveBus.notifyChanged()
+        CarSession.publish(this)
+        val t = (if (DriveBus.hasFix) "${DriveBus.state.speed} km/h　" else "") + Texts.line(DriveBus.state, DriveBus.hasFix)
+        if (t != lastNote) {
+            lastNote = t
+            getSystemService(NotificationManager::class.java).notify(1, buildNotification(t))
         }
     }
 
-    // ---------- 懸浮視窗 ----------
+    // ---------- 懸浮窗 ----------
 
-    private fun showOverlay() {
-        if (overlay != null) return
-        if (!Settings.canDrawOverlays(this)) return
-        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val v = LayoutInflater.from(this).inflate(R.layout.overlay_speed, null)
-        ovSpeed = v.findViewById(R.id.ovSpeed)
-        ovInfo = v.findViewById(R.id.ovInfo)
-
+    private fun showIsland() {
+        if (island != null || !Settings.canDrawOverlays(this)) return
+        val w = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val v = IslandView(this)
         val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 32; y = 240
-        }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 32; y = 240 }
 
-        // 可拖曳
         var dx = 0; var dy = 0; var tx = 0f; var ty = 0f
-        v.setOnTouchListener { _, e ->
+        v.setOnTouchListener { view, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { dx = lp.x; dy = lp.y; tx = e.rawX; ty = e.rawY; true }
+                MotionEvent.ACTION_DOWN -> { dx = lp.x; dy = lp.y; tx = e.rawX; ty = e.rawY }
                 MotionEvent.ACTION_MOVE -> {
                     lp.x = dx + (e.rawX - tx).toInt()
                     lp.y = dy + (e.rawY - ty).toInt()
-                    wm?.updateViewLayout(v, lp); true
+                    if (island != null) w.updateViewLayout(v, lp)
                 }
-                else -> false
+                MotionEvent.ACTION_UP -> if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) view.performClick()
             }
+            true
         }
-        wm?.addView(v, lp)
-        overlay = v
-    }
-
-    private fun hideOverlay() {
-        overlay?.let { runCatching { wm?.removeView(it) } }
-        overlay = null
-    }
-
-    private fun updateOverlay(speed: Int, cam: Cam?, dist: Double, over: Boolean) {
-        val sv = ovSpeed ?: return
-        sv.text = speed.toString()
-        flash = !flash
-        sv.setTextColor(
-            when {
-                over && flash -> Color.parseColor("#FF3B30")   // 超速時每秒閃紅
-                over -> Color.parseColor("#FFD166")
-                else -> Color.parseColor("#33C1FF")
-            }
-        )
-        ovInfo?.text = when {
-            cam == null -> "km/h"
-            over && cam.limit != null -> "超速 ${speed - cam.limit} / 限${cam.limit}"
-            else -> "${dist.roundToInt()}m" + (cam.limit?.let { " / 限$it" } ?: "")
+        v.setOnClickListener {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+        try { w.addView(v, lp) } catch (e: Exception) { return }
+        wm = w
+        island = v
+        DriveBus.listeners.add(redrawIsland)
     }
 
     // ---------- 通知 ----------
 
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CH_ID, "測速偵測", NotificationManager.IMPORTANCE_LOW)
-            ch.setShowBadge(false)
-            (getSystemService(NotificationManager::class.java)).createNotificationChannel(ch)
-        }
-    }
-
     private fun buildNotification(text: String): Notification {
-        val pi = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, SpeedService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CH_ID)
             .setContentTitle("測速提醒執行中")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentIntent(pi)
+            .setSmallIcon(R.drawable.ic_camera)
+            .setContentIntent(open)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(Notification.Action.Builder(null, "停止", stop).build())
             .build()
-    }
-
-    private fun updateNotification(text: String) {
-        (getSystemService(NotificationManager::class.java)).notify(1, buildNotification(text))
     }
 }

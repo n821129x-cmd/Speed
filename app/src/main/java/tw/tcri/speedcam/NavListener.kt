@@ -1,0 +1,99 @@
+package tw.tcri.speedcam
+
+import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 「走哪條」：讀取 Google Maps 的導航通知，把下一步講清楚。
+ * 只處理 Google Maps；其他 App 的通知直接略過，不讀取內容。
+ */
+class NavListener : NotificationListenerService() {
+
+    private val main = Handler(Looper.getMainLooper())
+    private var activeKey: String? = null
+
+    override fun onListenerConnected() {
+        try { activeNotifications?.forEach { onNotificationPosted(it) } } catch (_: Exception) {}
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName != MAPS) return
+        val n = sbn.notification ?: return
+        if (n.flags and Notification.FLAG_ONGOING_EVENT == 0) return
+        if (n.category != null && n.category != Notification.CATEGORY_NAVIGATION) return
+        val x = n.extras
+        val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString()
+        NavLog.add(this, title, text, x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        val step = NavParser.parse(title, text) ?: return
+        val icon = try { n.getLargeIcon()?.loadDrawable(this)?.let { d ->
+            Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, 160, 160); d.draw(Canvas(it)) }
+        } } catch (e: Exception) { null }
+        activeKey = sbn.key
+        main.post { NavBus.set(applicationContext, step, icon) }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.packageName != MAPS || sbn.key != activeKey) return
+        activeKey = null
+        main.post { NavBus.set(applicationContext, null, null) }
+    }
+
+    override fun onListenerDisconnected() { main.post { NavBus.set(applicationContext, null, null) } }
+
+    companion object {
+        const val MAPS = "com.google.android.apps.maps"
+
+        fun enabled(ctx: Context): Boolean =
+            Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")
+                ?.split(':')?.any { ComponentName.unflattenFromString(it)?.packageName == ctx.packageName } == true
+    }
+}
+
+/** 目前的導航下一步。只在主執行緒使用。 */
+object NavBus {
+    var step: NavStep? = null; private set
+    var icon: Bitmap? = null; private set
+    private val voice = NavAnnouncer()
+
+    fun set(ctx: Context, s: NavStep?, i: Bitmap?) {
+        step = s; icon = i
+        if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx)) Announcer.get(ctx).nav(it) }
+        DriveBus.notifyChanged()
+        CarSession.publish(ctx)
+    }
+}
+
+/** 通知原文紀錄，只存在手機內，供修正判斷規則 */
+object NavLog {
+    private const val MAX = 60_000
+    private var last = ""
+    private fun file(c: Context) = File(c.filesDir, "nav_log.txt")
+
+    @Synchronized
+    fun add(c: Context, title: String?, text: String?, sub: String?) {
+        val line = "標題=$title｜內文=$text｜附註=$sub"
+        if (line == last) return
+        last = line
+        try {
+            val f = file(c)
+            if (f.length() > MAX) f.writeText(f.readText().takeLast(MAX / 2).substringAfter('\n'))
+            f.appendText(SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date()) + " " + line + "\n")
+        } catch (_: Exception) {}
+    }
+
+    @Synchronized fun read(c: Context): String = try { file(c).readText() } catch (e: Exception) { "" }
+    @Synchronized fun clear(c: Context) { file(c).delete(); last = "" }
+}

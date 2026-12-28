@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import java.util.Locale
 
 /**
@@ -69,10 +70,30 @@ class Speaker(private val ctx: Context) {
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
             if (t.setLanguage(Locale.CHINESE) == TextToSpeech.LANG_NOT_SUPPORTED) return false
         }
+        applyVoice()
         t.setSpeechRate(1.1f)   // 行車中稍快一點比較不擋事
         t.setPitch(1.0f)
         return true
     }
+
+    /** 台灣中文的可用聲音；第一個是引擎預設（Google 小姐） */
+    fun voices(): List<Voice> = try {
+        val def = tts?.defaultVoice?.name
+        tts?.voices.orEmpty()
+            .filter { it.locale.language in setOf("zh", "cmn") && it.locale.country in setOf("TW", "TWN") }
+            .filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+            .sortedWith(compareBy({ it.name != def }, { it.isNetworkConnectionRequired }, { it.name }))
+    } catch (e: Exception) { emptyList() }
+
+    /** 套用使用者選的聲音；沒選或已移除就用引擎的台灣中文預設聲音 */
+    fun applyVoice() {
+        val want = Prefs.voiceName(ctx)
+        val t = tts ?: return
+        val v = if (want.isEmpty()) null else voices().firstOrNull { it.name == want }
+        if (v != null) t.voice = v else t.setLanguage(Locale.TAIWAN)
+    }
+
+    val isGoogle get() = engineInUse == "Google 語音服務"
 
     private fun isInstalled(pkg: String): Boolean = try {
         ctx.packageManager.getPackageInfo(pkg, 0)

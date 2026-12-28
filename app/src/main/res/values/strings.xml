@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">測速提醒</string>
+    <string name="auto_steps">1. 手機「設定」搜尋並開啟 Android Auto\n2. 拉到最下面，連點「版本」直到出現開發人員選項\n3. 右上角 ⋮ →「開發人員設定」→ 勾選「不明來源」\n4. 回上一頁「自訂啟動器」，確認「測速提醒」已勾選\n5. 連上車機，開啟「測速提醒」按播放\n6. 再開導航，時速會縮到分割畫面的音樂小卡片</string>
+    <string name="nav_listener">走哪條（讀取 Google 地圖導航）</string>
+    <string name="credits">固定與區間測速：內政部警政署「測速執法設置點」；避車彎：高速公路局「停車彎設置地點」；里程：公路局「省道里程坐標」（政府資料開放授權條款第1版）。國道線形：© OpenStreetMap 貢獻者（ODbL）。實際速限與執法以現場標誌為準。</string>
 </resources>

@@ -1,0 +1,248 @@
+package tw.tcri.speedcam
+
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** 一筆 GPS 定位。heading 為 null 代表車速太低、方向不可信。 */
+data class Fix(val timeMs: Long, val lat: Double, val lon: Double, val kmh: Double, val heading: Double?)
+
+sealed class Alert {
+    /** 接近固定式測速、區間起點或避車彎（每點一次） */
+    data class Approach(val cam: Cam, val meters: Int) : Alert()
+    /** 瞬時超速（重複提醒） */
+    data class Overspeed(val speed: Int, val limit: Int) : Alert()
+    data class SectionEnter(val cam: Cam) : Alert()
+    /** 區間平均已超過速限；keepBelow = 剩餘路段需維持的時速，null 表示已來不及拉回 */
+    data class SectionOver(val avg: Int, val limit: Int, val keepBelow: Int?) : Alert()
+    data class SectionExit(val avg: Int, val limit: Int?) : Alert()
+}
+
+data class SectionState(
+    val cam: Cam,
+    val avg: Double,
+    val traveled: Double,
+    val total: Double,
+    val keepBelow: Int?
+) {
+    val remaining get() = max(0.0, total - traveled)
+    val over get() = cam.limit != null && avg > cam.limit
+}
+
+data class DriveState(
+    val speed: Int = 0,
+    val cam: Cam? = null,
+    val meters: Int = 0,
+    val warnMeters: Int = 1,
+    val over: Boolean = false,
+    val limit: Int? = null,
+    val section: SectionState? = null
+)
+
+/**
+ * 告警判斷核心。不依賴 Android，可直接跑單元測試。
+ * near：回傳目前位置附近的測速點。
+ */
+class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
+
+    companion object {
+        /** 超速容許值：吸收 GPS 誤差 */
+        const val TOLERANCE_KMH = 3
+        const val OVERSPEED_REPEAT_MS = 8_000L
+        const val SECTION_REPEAT_MS = 20_000L
+        const val MIN_WARN_M = 250.0
+        const val MAX_WARN_M = 1000.0
+        private const val ENTER_RADIUS_M = 45.0
+    }
+
+    enum class Level(val label: String) { AUTO("自動"), UP("高架"), GROUND("平面") }
+
+    var bayEnabled = true
+
+    /** 提前幾公尺提醒；null = 依車速自動 */
+    var warnFixed: Int? = null
+
+    /** 目前走高架還是平面；AUTO 由車速判斷 */
+    var level = Level.AUTO
+    private var fastSince = 0L
+
+    private val alerted = HashMap<String, Cam>()
+    private var lastOver = 0L
+    private var overActive = false
+    private var last: Fix? = null
+
+    // 區間測速
+    private var sec: Cam? = null
+    private var secStart = 0L
+    private var secDist = 0.0
+    private var secOff = 0
+    private var secLastWarn = 0L
+    private val prevStartDist = HashMap<String, Double>()
+
+    fun reset() {
+        alerted.clear(); prevStartDist.clear()
+        sec = null; last = null; overActive = false
+    }
+
+    fun warnDistance(kmh: Double) = warnFixed?.toDouble() ?: min(MAX_WARN_M, max(MIN_WARN_M, kmh * 8.0))
+
+    fun update(f: Fix): Pair<DriveState, List<Alert>> {
+        val out = ArrayList<Alert>()
+        val prev = last
+        last = f
+        val step = if (prev == null) 0.0 else Geo.distance(prev.lat, prev.lon, f.lat, f.lon)
+        val speed = f.kmh.roundToInt()
+        val warn = warnDistance(f.kmh)
+
+        if (f.kmh < 75) fastSince = f.timeMs
+
+        val section = updateSection(f, prev, step, out)
+
+        // 離開後重置，下次經過會再提醒
+        alerted.entries.removeAll { (_, c) -> Geo.distance(f.lat, f.lon, c.lat, c.lon) > warn * 1.8 }
+
+        var best: Cam? = null
+        var bestD = Double.MAX_VALUE
+        for (c in near(f.lat, f.lon)) {
+            if (c.kind == Kind.BAY && !bayEnabled) continue
+            if (c.id == sec?.id || !levelOk(c, f)) continue
+            val d = Geo.distance(f.lat, f.lon, c.lat, c.lon)
+            if (c.kind == Kind.SECTION && sec == null) tryEnter(c, d, f, prev, out)
+            if (d > warn || !isAhead(c, d, f)) continue
+            // 固定式與區間優先於避車彎
+            val better = when {
+                best == null -> true
+                (best.kind == Kind.BAY) != (c.kind == Kind.BAY) -> best.kind == Kind.BAY
+                else -> d < bestD
+            }
+            if (better) { best = c; bestD = d }
+        }
+
+        // 車速太低（停等、GPS 漂移）不主動出聲
+        if (best != null && f.kmh > 15 && !alerted.containsKey(best.id)) {
+            alerted[best.id] = best
+            out.add(Alert.Approach(best, bestD.roundToInt()))
+        }
+
+        val activeSection = section ?: sec?.let { sectionState(f) }
+        val limit = best?.limit ?: activeSection?.cam?.limit
+        val instOver = limit != null && speed > limit + TOLERANCE_KMH
+        if (instOver) {
+            val repeat = if (best == null) SECTION_REPEAT_MS else OVERSPEED_REPEAT_MS
+            if (!overActive || f.timeMs - lastOver >= repeat) {
+                lastOver = f.timeMs
+                out.add(Alert.Overspeed(speed, limit!!))
+            }
+        }
+        overActive = instOver
+
+        return DriveState(
+            speed = speed,
+            cam = best,
+            meters = if (best == null) 0 else bestD.roundToInt(),
+            warnMeters = warn.roundToInt(),
+            over = instOver || activeSection?.over == true,
+            limit = limit,
+            section = activeSection
+        ) to out
+    }
+
+    /**
+     * 高架與平面上下重疊時，GPS 分不出在哪一層。
+     * 自動：持續 75 km/h 以上視為在快速道路，略過下方平面道路的測速；
+     *       低於 50 km/h 時，速限 80 以上的主線測速先不提醒（多半是在下方平面道路，或塞車中）。
+     * 判斷不出來時兩層都提醒，寧可多提醒也不漏。
+     */
+    private fun levelOk(c: Cam, f: Fix): Boolean = when (level) {
+        Level.UP -> c.road == Road.UP || (c.road == Road.EXPRESS && !c.stacked)
+        Level.GROUND -> c.road == Road.GROUND || (c.road == Road.EXPRESS && f.kmh >= 50)
+        Level.AUTO -> when {
+            c.road == Road.GROUND -> !(c.stacked && (c.limit ?: 50) <= 60 && f.timeMs - fastSince >= 8000)
+            (c.limit ?: 100) >= 80 -> f.kmh >= 50
+            else -> true
+        }
+    }
+
+    /** 測速點在車頭前方，且取締方向與行進方向一致 */
+    private fun isAhead(c: Cam, d: Double, f: Fix): Boolean {
+        val h = f.heading ?: return d < 150
+        if (!directionOk(c, h)) return false
+        if (d <= 30) return true
+        val off = Geo.angleDiff(h, Geo.bearing(f.lat, f.lon, c.lat, c.lon))
+        if (off > 60) return false
+        // 橫向偏移太大通常是旁邊的平行道路
+        return d * sin(Math.toRadians(off)) <= 60 + 0.45 * d
+    }
+
+    private fun directionOk(c: Cam, h: Double) =
+        c.bearing == null || Geo.angleDiff(h, c.bearing.toDouble()) <= c.tolerance
+
+    // ---------- 區間平均速率 ----------
+
+    private fun tryEnter(c: Cam, d: Double, f: Fix, prev: Fix?, out: MutableList<Alert>) {
+        val before = prevStartDist.put(c.id, d)
+        if (c.lengthM == null || f.kmh < 10) return
+        val h = f.heading ?: return
+        if (!directionOk(c, h)) return
+        val passed = before != null && before <= 150 && d > before && d <= 200
+        if (d <= ENTER_RADIUS_M || passed) {
+            sec = c
+            secStart = f.timeMs
+            secDist = 0.0
+            secOff = 0
+            secLastWarn = f.timeMs
+            prevStartDist.clear()
+            out.add(Alert.SectionEnter(c))
+        }
+    }
+
+    private fun sectionState(f: Fix): SectionState? {
+        val c = sec ?: return null
+        val total = c.lengthM!!.toDouble()
+        val hours = (f.timeMs - secStart) / 3_600_000.0
+        val avg = if (hours <= 0 || secDist < 50) f.kmh else secDist / 1000.0 / hours
+        return SectionState(c, avg, min(secDist, total), total, keepBelow(c, hours, total))
+    }
+
+    /** 剩餘路段要維持多少時速以下，全程平均才不會超過速限 */
+    private fun keepBelow(c: Cam, hours: Double, total: Double): Int? {
+        val lim = c.limit ?: return null
+        val remainKm = (total - secDist) / 1000.0
+        if (remainKm <= 0.05) return null
+        val remainH = total / 1000.0 / lim - hours
+        if (remainH <= 0) return null
+        val v = (remainKm / remainH).toInt()
+        return if (v < 10) null else min(v, lim)
+    }
+
+    private fun updateSection(f: Fix, prev: Fix?, step: Double, out: MutableList<Alert>): SectionState? {
+        val c = sec ?: return null
+        if (prev == null) return null
+        secDist += step
+        val total = c.lengthM!!.toDouble()
+        val st = sectionState(f)!!
+
+        // 走完全長，或已到終點附近
+        val toEnd = if (c.endLat != null && c.endLon != null) Geo.distance(f.lat, f.lon, c.endLat, c.endLon) else null
+        val done = secDist >= total + 100 || (toEnd != null && toEnd <= 50 && secDist >= total * 0.8) ||
+                (toEnd == null && secDist >= total)
+        if (done) {
+            sec = null
+            out.add(Alert.SectionExit(st.avg.roundToInt(), c.limit))
+            return null
+        }
+        // 中途離開：到終點的直線距離不可能大於剩餘路程
+        val strayed = toEnd != null && toEnd > (total - secDist) + 350
+        secOff = if (strayed) secOff + 1 else 0
+        if (secOff >= 3 || f.timeMs - secStart > 3_600_000L) {
+            sec = null
+            return null
+        }
+        if (st.over && secDist > 200 && f.timeMs - secLastWarn >= SECTION_REPEAT_MS) {
+            secLastWarn = f.timeMs
+            out.add(Alert.SectionOver(st.avg.roundToInt(), c.limit!!, st.keepBelow))
+        }
+        return st
+    }
+}

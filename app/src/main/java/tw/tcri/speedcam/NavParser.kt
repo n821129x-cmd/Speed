@@ -1,0 +1,116 @@
+package tw.tcri.speedcam
+
+/** Google Maps 導航的「下一步」 */
+data class NavStep(
+    val meters: Int?,
+    val action: Action,
+    val side: Side?,          // null = 通知沒寫清楚；此時顯示 Google 的箭頭圖，不自行猜測
+    val place: String,
+    val raw: String
+) {
+    enum class Action(val label: String) {
+        EXIT("下交流道"), RAMP("走匝道"), FORK(""), TURN(""), OTHER("")
+    }
+    enum class Side { LEFT, RIGHT }
+
+    /** 交流道或岔路：變色並播語音；一般轉彎只更新畫面 */
+    val important get() = action == Action.EXIT || action == Action.RAMP || action == Action.FORK
+
+    /** 例：靠右 下交流道、左轉、直行 */
+    val instruction: String
+        get() {
+            val s = when (side) { Side.LEFT -> "左"; Side.RIGHT -> "右"; null -> null }
+            return when (action) {
+                Action.EXIT, Action.RAMP -> (s?.let { "靠$it " } ?: "") + action.label
+                Action.FORK -> s?.let { "靠$it" } ?: raw
+                Action.TURN -> if (raw.contains("迴轉")) "迴轉" else s?.let { "${it}轉" } ?: raw
+                Action.OTHER -> raw
+            }
+        }
+
+    /** 判斷是否同一個路口 */
+    val key get() = raw
+}
+
+/**
+ * 解析導航通知文字。關鍵字依實際錄到的通知修正；測試放在 NavParserTest。
+ */
+object NavParser {
+    private val DIST = Regex("(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s*(公里|公尺|km|m)(?![a-zA-Z])", RegexOption.IGNORE_CASE)
+    private val ROUNDABOUT = Regex("圓環|roundabout", RegexOption.IGNORE_CASE)
+    private val EXIT = Regex("下交流道|交流道出口|(?<!個)出口|駛出|駛離|take (the )?exit|\\bexit\\b", RegexOption.IGNORE_CASE)
+    private val RAMP = Regex("上交流道|匝道|匯入|併入|\\bramp\\b|\\bmerge\\b", RegexOption.IGNORE_CASE)
+    private val FORK = Regex("靠左|靠右|靠中間|keep (left|right)", RegexOption.IGNORE_CASE)
+    private val TURN = Regex("左轉|右轉|迴轉|向左|向右|turn (left|right)|u-turn", RegexOption.IGNORE_CASE)
+    private val LEFT = Regex("靠左|左轉|向左|左側|\\bleft\\b", RegexOption.IGNORE_CASE)
+    private val RIGHT = Regex("靠右|右轉|向右|右側|\\bright\\b", RegexOption.IGNORE_CASE)
+    private val PLACE = Regex("[^\\s，,。・·:：（）()／/]{1,12}?(?:系統)?(?:交流道|服務區|休息站|端)")
+    private val TOWARD = Regex("(?:往|朝|走|進入|接)([^，,。]{1,16})")
+
+    fun distance(text: String): Int? {
+        val m = DIST.find(text) ?: return null
+        val v = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
+        return if (m.groupValues[2].lowercase().let { it == "公里" || it == "km" }) (v * 1000).toInt() else v.toInt()
+    }
+
+    /** title、text 為通知標題與內文；兩者順序因版本而異 */
+    fun parse(title: String?, text: String?): NavStep? {
+        val parts = listOfNotNull(title, text).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return null
+        var meters: Int? = null
+        val rest = ArrayList<String>()
+        for (p in parts) {
+            val m = if (meters == null) DIST.find(p) else null
+            // 只有開頭的距離才是到下一步的距離，避免誤用總里程
+            if (m != null && m.range.first <= 4) {
+                meters = distance(p)
+                val left = p.removeRange(m.range).trim(' ', '·', '•', '・', '-', '–', '—', '|', '後', '，', ',')
+                if (left.isNotEmpty()) rest.add(left)
+            } else rest.add(p)
+        }
+        val raw = rest.joinToString("，")
+        if (raw.isEmpty()) return null
+
+        val action = when {
+            ROUNDABOUT.containsMatchIn(raw) -> NavStep.Action.OTHER
+            EXIT.containsMatchIn(raw) -> NavStep.Action.EXIT
+            RAMP.containsMatchIn(raw) -> NavStep.Action.RAMP
+            FORK.containsMatchIn(raw) -> NavStep.Action.FORK
+            TURN.containsMatchIn(raw) -> NavStep.Action.TURN
+            else -> NavStep.Action.OTHER
+        }
+        val l = LEFT.containsMatchIn(raw); val r = RIGHT.containsMatchIn(raw)
+        val side = if (action == NavStep.Action.OTHER || l == r) null else if (l) NavStep.Side.LEFT else NavStep.Side.RIGHT
+        val cleaned = raw.replace(Regex("下交流道|上交流道|交流道出口"), " ")
+        val place = PLACE.find(cleaned)?.value?.replace(Regex("^(靠[左右]|前往|往|朝|走|從|在|於|進入)+"), "")
+            ?: TOWARD.find(cleaned)?.groupValues?.get(1)?.trim() ?: ""
+        return NavStep(meters, action, side, place, raw)
+    }
+}
+
+/** 三段語音：2 公里、800、300 公尺，各只講一次；中途進入時不補講較遠的 */
+class NavAnnouncer {
+    private var key = ""
+    private var last = Int.MAX_VALUE
+    private val said = HashSet<Int>()
+
+    fun next(s: NavStep): String? {
+        val d = s.meters
+        if (s.key != key || (d != null && last != Int.MAX_VALUE && d > last + 500)) {
+            key = s.key; said.clear(); last = Int.MAX_VALUE
+        }
+        if (d == null) return null
+        last = d
+        if (!s.important) return null
+        val t = STAGES.firstOrNull { d <= it } ?: return null
+        if (t in said) return null
+        said.addAll(STAGES.filter { it >= t })
+        val what = s.instruction.replace(" ", "，") + if (s.place.isEmpty()) "" else "，${s.place}"
+        return when (t) {
+            300 -> what
+            else -> "前方 ${if (d >= 1000) "%.1f".format(java.util.Locale.US, d / 1000.0).removeSuffix(".0") + " 公里" else "$d 公尺"}，$what"
+        }
+    }
+
+    private companion object { val STAGES = listOf(300, 800, 2000) }
+}

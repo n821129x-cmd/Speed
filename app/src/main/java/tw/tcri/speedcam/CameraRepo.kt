@@ -1,34 +1,55 @@
 package tw.tcri.speedcam
 
 import android.content.Context
+import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
 import kotlin.math.floor
 
+enum class Kind(val label: String) {
+    FIXED("固定測速"), SECTION("區間測速"), BAY("避車彎")
+}
+
+/** UP 高架路段、EXPRESS 國道／快速道路主線、GROUND 一般平面道路 */
+enum class Road { UP, EXPRESS, GROUND }
+
 data class Cam(
     val id: String,
+    val kind: Kind,
     val name: String,
     val lat: Double,
     val lon: Double,
     val limit: Int?,
-    val bearing: Float?   // 取締方向（車輛行進方位角），null = 不判方向
+    val bearing: Float?,          // 車輛行進方位角；null = 雙向或方向不明，不過濾
+    val tolerance: Double = 65.0,
+    val endLat: Double? = null,   // 以下三欄只有區間測速才有
+    val endLon: Double? = null,
+    val lengthM: Int? = null,
+    val road: Road = Road.GROUND,
+    val stacked: Boolean = false  // 同一位置上下（或緊鄰）另有高架／平面道路，GPS 分不出來
 )
 
 /**
  * 測速點資料庫。
- * 以 0.01 度（約 1.1 km）為單位建立網格索引，查詢時只掃描周圍 3x3 格，
- * 全台數千點在手機上 1 秒查一次完全無壓力。
+ * 以 0.01 度（約 1.1 km）為單位建立網格索引，查詢時只掃描周圍 3x3 格。
  */
 object CameraRepo {
 
+    /** 專案內的最新資料；由 GitHub Actions 從警政署開放資料產生 */
+    const val DEFAULT_URL =
+        "https://raw.githubusercontent.com/n821129x-cmd/Speed/main/app/src/main/assets/cameras.csv"
+
     private val grid = HashMap<Long, MutableList<Cam>>()
     var count: Int = 0; private set
+    var counts: Map<Kind, Int> = emptyMap(); private set
     var sourceNote: String = "未載入"; private set
 
     private const val CELL = 0.01
-    private const val FILE_NAME = "cameras.csv"
+    private const val ASSET = "cameras.csv"
+    private const val FILE_NAME = "cameras_v2.csv"
+    private const val PREF_VER = "data_ver"
 
     private fun key(lat: Double, lon: Double): Long {
         val a = floor(lat / CELL).toLong() + 100000L
@@ -36,43 +57,58 @@ object CameraRepo {
         return a * 1000000L + b
     }
 
+    private fun appVersion(ctx: Context): Long =
+        PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0))
+
     @Synchronized
     fun load(ctx: Context) {
         val local = File(ctx.filesDir, FILE_NAME)
-        val bytes = if (local.exists()) {
-            sourceNote = "本機更新檔"
-            local.readBytes()
-        } else {
-            sourceNote = "內建資料"
-            ctx.assets.open(FILE_NAME).use { it.readBytes() }
+        val sp = ctx.getSharedPreferences("speedcam", Context.MODE_PRIVATE)
+        // 裝了新版 App 後，內建資料比舊的下載檔新，捨棄下載檔
+        if (local.exists() && sp.getLong(PREF_VER, 0) != appVersion(ctx)) local.delete()
+        if (local.exists()) {
+            sourceNote = "線上更新"
+            if (ingest(decode(local.readBytes())) > 0) return
+            local.delete()
         }
-        ingest(decode(bytes))
+        sourceNote = "內建"
+        ingest(decode(ctx.assets.open(ASSET).use { it.readBytes() }))
     }
 
-    /** 從網路下載 CSV，成功才覆蓋本機檔並重載 */
-    @Synchronized
+    /** 從網路下載 CSV，解析成功才覆蓋本機檔並重載。請在背景執行緒呼叫 */
     fun update(ctx: Context, urlStr: String): Int {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 30000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "SpeedCam/1.0")
+            setRequestProperty("User-Agent", "SpeedCam/2.0")
         }
-        val bytes = conn.inputStream.use { it.readBytes() }
-        val text = decode(bytes)
-        val parsed = parse(text)
-        if (parsed.isEmpty()) throw IllegalStateException("解析後 0 筆，請確認欄位名稱")
-        File(ctx.filesDir, FILE_NAME).writeBytes(text.toByteArray(Charsets.UTF_8))
-        sourceNote = "本機更新檔"
-        ingest(text)
-        return parsed.size
+        val text = try {
+            if (conn.responseCode !in 200..299) throw IllegalStateException("伺服器回應 ${conn.responseCode}")
+            decode(conn.inputStream.use { it.readBytes() })
+        } finally {
+            conn.disconnect()
+        }
+        val n = parse(text).size
+        if (n == 0) throw IllegalStateException("解析後 0 筆，請確認欄位名稱")
+        synchronized(this) {
+            File(ctx.filesDir, FILE_NAME).writeBytes(text.toByteArray(Charsets.UTF_8))
+            ctx.getSharedPreferences("speedcam", Context.MODE_PRIVATE)
+                .edit().putLong(PREF_VER, appVersion(ctx)).apply()
+            sourceNote = "線上更新"
+            ingest(text)
+        }
+        return n
     }
 
-    private fun ingest(text: String) {
+    @Synchronized
+    fun ingest(text: String): Int {
         val list = parse(text)
         grid.clear()
         for (c in list) grid.getOrPut(key(c.lat, c.lon)) { mutableListOf() }.add(c)
         count = list.size
+        counts = list.groupingBy { it.kind }.eachCount()
+        return count
     }
 
     /** 取出目前位置周圍 3x3 格內的測速點 */
@@ -128,13 +164,15 @@ object CameraRepo {
         "北" to 0f, "東" to 90f, "南" to 180f, "西" to 270f
     )
 
-    /** 「南往北」「往東」「180」都吃得下；看不懂就回 null（不做方向過濾） */
-    private fun parseBearing(raw: String?): Float? {
+    /** 「南往北」「北向南」「往東」「180」都吃得下；雙向或往某地回 null（不做方向過濾） */
+    internal fun parseBearing(raw: String?): Float? {
         if (raw.isNullOrBlank()) return null
         raw.trim().toFloatOrNull()?.let { return ((it % 360f) + 360f) % 360f }
-        val t = if (raw.contains("往")) raw.substringAfterLast("往") else raw
-        for ((k, v) in DIRS) if (t.contains(k)) return v
-        return null
+        if (raw.contains("雙向")) return null
+        val t = raw.trim()
+        val last = Regex("^(?:東北|東南|西南|西北|東|西|南|北)?[往向]?(東北|東南|西南|西北|東|西|南|北)(?:向|方向|車道)*$")
+            .find(t)?.groupValues?.get(1) ?: return null
+        return DIRS.first { it.first == last }.second
     }
 
     fun parse(text: String): List<Cam> {
@@ -147,8 +185,15 @@ object CameraRepo {
         if (iLat < 0 || iLon < 0) return emptyList()
         val iName = idxOf(header, "設置地點", "設置位置", "地點", "位置", "name", "location")
         val iLimit = idxOf(header, "速限", "limit", "speed")
-        val iDir = idxOf(header, "拍攝方向", "取締方向", "方向", "bearing", "direction")
+        val iDir = idxOf(header, "行進方位", "拍攝方向", "取締方向", "方向", "bearing", "direction")
         val iId = idxOf(header, "設備編號", "編號", "id")
+        val iKind = header.indexOf("類型")
+        val iTol = header.indexOf("方向容差")
+        val iELat = header.indexOf("終點緯度")
+        val iELon = header.indexOf("終點經度")
+        val iLen = header.indexOf("區間長度")
+        val iRoad = header.indexOf("道路")
+        val iStack = header.indexOf("高架並行")
 
         val out = ArrayList<Cam>(lines.size)
         for (n in 1 until lines.size) {
@@ -157,14 +202,22 @@ object CameraRepo {
             val lat = c[iLat].toDoubleOrNull() ?: continue
             val lon = c[iLon].toDoubleOrNull() ?: continue
             if (lat < 21.0 || lat > 26.5 || lon < 118.0 || lon > 123.0) continue  // 台澎金馬範圍
+            fun g(i: Int) = if (i >= 0 && i < c.size) c[i].takeIf { it.isNotBlank() } else null
             out.add(
                 Cam(
-                    id = if (iId >= 0 && iId < c.size && c[iId].isNotBlank()) c[iId] else "$n",
-                    name = if (iName >= 0 && iName < c.size) c[iName] else "測速照相",
+                    id = g(iId) ?: "$n",
+                    kind = g(iKind)?.let { k -> Kind.values().firstOrNull { it.name == k } } ?: Kind.FIXED,
+                    name = g(iName) ?: "測速照相",
                     lat = lat,
                     lon = lon,
-                    limit = if (iLimit >= 0 && iLimit < c.size) Regex("\\d+").find(c[iLimit])?.value?.toIntOrNull() else null,
-                    bearing = if (iDir >= 0 && iDir < c.size) parseBearing(c[iDir]) else null
+                    limit = g(iLimit)?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() },
+                    bearing = parseBearing(g(iDir)),
+                    tolerance = g(iTol)?.toDoubleOrNull() ?: 65.0,
+                    endLat = g(iELat)?.toDoubleOrNull(),
+                    endLon = g(iELon)?.toDoubleOrNull(),
+                    lengthM = g(iLen)?.toIntOrNull(),
+                    road = g(iRoad)?.let { k -> Road.values().firstOrNull { it.name == k } } ?: Road.GROUND,
+                    stacked = g(iStack) == "1"
                 )
             )
         }
