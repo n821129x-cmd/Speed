@@ -1,0 +1,149 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API via overpass-rust v.0.3.6",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-28T17:18:09Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 632423461,
+  "lat": 25.0049618,
+  "lon": 121.5786149,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 2649999105,
+  "lat": 24.2229111,
+  "lon": 121.6992895,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13088590010,
+  "lat": 24.9509975,
+  "lon": 121.3953678,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13088590091,
+  "lat": 24.9511809,
+  "lon": 121.3995532,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13103165138,
+  "lat": 25.1316773,
+  "lon": 118.1310061,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13461665232,
+  "lat": 24.2178207,
+  "lon": 121.6908561,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13461665233,
+  "lat": 24.2176238,
+  "lon": 121.6917090,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13461665234,
+  "lat": 24.2185057,
+  "lon": 121.6923078,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13461665235,
+  "lat": 24.2218360,
+  "lon": 121.6977158,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13463465676,
+  "lat": 24.2328136,
+  "lon": 121.7072082,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13463465677,
+  "lat": 24.2320737,
+  "lon": 121.7072980,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13463465678,
+  "lat": 24.2280514,
+  "lon": 121.7062251,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13463465679,
+  "lat": 24.2262242,
+  "lon": 121.7050423,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "node",
+  "id": 13463465680,
+  "lat": 24.2252458,
+  "lon": 121.7041075,
+  "tags": {
+    "highway": "emergency_bay"
+  }
+},
+{
+  "type": "way",
+  "id": 1508773394,
+  "center": {
+    "lat": 24.6451826,
+    "lon": 118.3322011
+  },
+  "tags": {
+    "highway": "emergency_bay"
+  }
+}
+
+  ]
+}
