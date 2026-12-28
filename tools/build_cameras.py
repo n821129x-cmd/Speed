@@ -1,386 +1,405 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
-測速照相資料前處理工具
-----------------------
-把警政署 / 各縣市警察局的原始 CSV·JSON 合併成 App 可直接讀的統一格式。
+把 data/raw/ 的官方資料整理成 App 用的 app/src/main/assets/cameras.csv
 
-功能
-  1. 自動判斷編碼（UTF-8 / UTF-8-BOM / Big5(CP950)）
-  2. 自動比對欄位名稱（各機關欄位命名都不一樣）
-  3. TWD97 二度分帶座標自動轉 WGS84 經緯度（純 Python，不需 pyproj）
-  4. 方向文字（「南往北」「往東」）正規化成方位角
-  5. 去重（40 公尺內且方向相近視為同一點）
-  6. 缺座標者可選擇性呼叫 Nominatim 地理編碼，並輸出未解析清單供人工補
+類型
+  FIXED    固定式測速（警政署 7320）
+  SECTION  區間平均速率，一個方向一列，含終點座標與長度
+  BAY      國道避車彎（OpenStreetMap），可能有臨時測速
 
-用法
-  mkdir raw && 把下載的 csv/json 全部丟進去
-  python build_cameras.py                       # 只合併
-  python build_cameras.py --geocode             # 併同地理編碼（慢，1 req/sec）
-  python build_cameras.py --in raw --out cameras.csv
-
-輸出
-  cameras.csv        給 App 用
-  unresolved.csv     缺座標、需人工處理的清單
-  geocode_cache.json 地理編碼快取（可重複使用，勿刪）
+重點處理
+  * 「往南」只是名目方向，道路實際走向可能差 90 度（例：國1內湖段），
+    因此用里程牌與國道線形換算每一點的實際行進方位。
+  * 區間測速原始資料只有一個座標，用文字中的里程換算起點與終點。
 """
+import csv, io, json, math, os, re, sys
+from collections import defaultdict
 
-import argparse
-import csv
-import json
-import math
-import os
-import re
-import sys
-import time
-import urllib.parse
-import urllib.request
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+RAW = os.path.join(ROOT, "data", "raw")
+OUT = os.path.join(ROOT, "app", "src", "main", "assets", "cameras.csv")
+FIELDS = ["編號", "類型", "地點", "緯度", "經度", "速限", "行進方位", "方向容差", "終點緯度", "終點經度", "區間長度", "來源"]
 
-# ---------------------------------------------------------------- 基本設定
-
-TW_BBOX = (21.0, 26.5, 118.0, 123.0)          # lat_min, lat_max, lon_min, lon_max
-DEDUP_METERS = 40                              # 幾公尺內視為同一支桿
-DEDUP_ANGLE = 45                               # 方向差幾度內視為同向
-OUT_FIELDS = ["設備編號", "設置地點", "座標緯度", "座標經度", "速限", "拍攝方向", "來源"]
-
-# 欄位關鍵字對應表：程式欄位 -> 可能出現的原始欄名片段
-FIELD_KEYS = {
-    "lat":   ["座標緯度", "緯度", "lat", "y座標", "twd97y", "wgs84y"],
-    "lon":   ["座標經度", "經度", "lon", "lng", "x座標", "twd97x", "wgs84x"],
-    "name":  ["設置地點", "設置位置", "測照地點", "地點", "位置", "路段", "location", "address", "name"],
-    "limit": ["速限", "限速", "limit", "speed"],
-    "dir":   ["拍攝方向", "取締方向", "測照方向", "方向", "direction", "bearing"],
-    "id":    ["設備編號", "編號", "序號", "id"],
-    "city":  ["縣市", "city"],
-    "dist":  ["行政區", "區域", "鄉鎮", "district"],
-    "item":  ["取締項目", "型式", "item", "type"],
-}
-
-DIR_MAP = [("東北", 45), ("東南", 135), ("西南", 225), ("西北", 315),
-           ("北", 0), ("東", 90), ("南", 180), ("西", 270)]
+TOL_ROAD, TOL_NOMINAL = 65, 80     # 換算過線形 / 只有名目方向
 
 
-# ---------------------------------------------------------------- 座標
-
-def haversine(lat1, lon1, lat2, lon2):
-    r = 6371000.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = p2 - p1
-    dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+# ---------------------------------------------------------------- 幾何
+def dist(a, b):
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(b[1] - a[1]) / 2) ** 2
+    return 12742000 * math.asin(min(1, math.sqrt(h)))
 
 
-def tm2_to_wgs84(E, N, lon0=121.0):
-    """TWD97 二度分帶 (EPSG:3826, 澎金馬用 lon0=119) 反算成經緯度"""
-    a, f = 6378137.0, 1 / 298.257222101
-    k0, FE, FN = 0.9999, 250000.0, 0.0
-    e2 = f * (2 - f)
-    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
-    M = (N - FN) / k0
-    mu = M / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256))
-    phi1 = (mu
-            + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * math.sin(2 * mu)
-            + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * math.sin(4 * mu)
-            + (151 * e1 ** 3 / 96) * math.sin(6 * mu)
-            + (1097 * e1 ** 4 / 512) * math.sin(8 * mu))
-    ep2 = e2 / (1 - e2)
-    C1 = ep2 * math.cos(phi1) ** 2
-    T1 = math.tan(phi1) ** 2
-    N1 = a / math.sqrt(1 - e2 * math.sin(phi1) ** 2)
-    R1 = a * (1 - e2) / ((1 - e2 * math.sin(phi1) ** 2) ** 1.5)
-    D = (E - FE) / (N1 * k0)
-    lat = phi1 - (N1 * math.tan(phi1) / R1) * (
-        D ** 2 / 2
-        - (5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * ep2) * D ** 4 / 24
-        + (61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2 - 252 * ep2 - 3 * C1 ** 2) * D ** 6 / 720)
-    lon = math.radians(lon0) + (
-        D - (1 + 2 * T1 + C1) * D ** 3 / 6
-        + (5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2 + 8 * ep2 + 24 * T1 ** 2) * D ** 5 / 120) / math.cos(phi1)
-    return math.degrees(lat), math.degrees(lon)
+def bearing(a, b):
+    p1, p2, dl = math.radians(a[0]), math.radians(b[0]), math.radians(b[1] - a[1])
+    return math.degrees(math.atan2(math.sin(dl) * math.cos(p2),
+                                   math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl))) % 360
 
 
-def normalize_xy(x, y):
-    """判斷是經緯度還是 TWD97 投影座標，統一回傳 (lat, lon) 或 None"""
-    if x is None or y is None:
+def adiff(a, b):
+    d = abs(a - b) % 360
+    return 360 - d if d > 180 else d
+
+
+def seg_dist(p, a, b):
+    k = math.cos(math.radians(p[0]))
+    ax, ay = (a[1] - p[1]) * k * 111320, (a[0] - p[0]) * 111320
+    bx, by = (b[1] - p[1]) * k * 111320, (b[0] - p[0]) * 111320
+    dx, dy = bx - ax, by - ay
+    L = dx * dx + dy * dy
+    t = 0 if L == 0 else max(0, min(1, -(ax * dx + ay * dy) / L))
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
+# ---------------------------------------------------------------- 方向文字
+CARD = {"北": 0, "東北": 45, "東": 90, "東南": 135, "南": 180, "西南": 225, "西": 270, "西北": 315}
+C = "(東北|東南|西南|西北|東|西|南|北)"
+
+
+def nominal(s):
+    """回傳名目行進方位；雙向或看不懂（往某地）回傳 None"""
+    s = re.sub(r"[(（].*?[)）]", "", s or "").strip()
+    if "雙向" in s:
         return None
-    # 經緯度
-    if 118 <= x <= 123 and 21 <= y <= 27:
-        return (y, x)          # x=lon, y=lat
-    if 118 <= y <= 123 and 21 <= x <= 27:
-        return (x, y)          # 欄位對調的髒資料
-    # TWD97 TM2：E 約 150000~370000，N 約 2400000~2800000
-    if 100000 <= x <= 400000 and 2000000 <= y <= 2900000:
-        return tm2_to_wgs84(x, y, 121.0)
-    if 100000 <= y <= 400000 and 2000000 <= x <= 2900000:
-        return tm2_to_wgs84(y, x, 121.0)
+    m = re.fullmatch(C + "[向往至]" + C + "向?", s)
+    if m:
+        return CARD[m.group(2)]
+    m = re.search(r"往" + C + r"(方向|向)?$", s) or re.fullmatch(C + r"向(車道|方向)?", s)
+    if m:
+        return CARD[m.group(1)]
+    if re.search(r"南下(車道|方向)?$", s):
+        return 180
+    if re.search(r"北上(車道|方向)?$", s):
+        return 0
     return None
 
 
-def in_taiwan(lat, lon):
-    return TW_BBOX[0] <= lat <= TW_BBOX[1] and TW_BBOX[2] <= lon <= TW_BBOX[3]
+# ---------------------------------------------------------------- 省道里程
+def norm_road(s):
+    return s.replace("臺", "台")
 
 
-# ---------------------------------------------------------------- 解析
-
-def read_text(path):
-    raw = open(path, "rb").read()
-    for enc in ("utf-8-sig", "utf-8", "cp950", "big5hkscs"):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return raw.decode("utf-8", errors="replace")
+NUM = {"一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六": "6", "七": "7", "八": "8", "九": "9", "十": "10"}
 
 
-def map_columns(header):
-    """回傳 {程式欄位: 索引}"""
-    idx = {}
-    low = [h.strip().lower() for h in header]
-    for field, keys in FIELD_KEYS.items():
-        for k in keys:
-            k = k.lower()
-            hit = next((i for i, h in enumerate(low) if k in h), None)
-            if hit is not None:
-                idx[field] = hit
-                break
-    return idx
+def road_of(addr):
+    a = norm_road(addr)
+    a = re.sub(r"台([一二三四五六七八九十])(甲|乙|丙|丁|戊|己|庚|辛)?線", lambda m: "台" + NUM[m.group(1)] + (m.group(2) or "") + "線", a)
+    m = re.search(r"台(\d+)(甲|乙|丙|丁|戊|己|庚|辛)?線?", a)
+    return "台" + m.group(1) + (m.group(2) or "") if m else None
 
 
-def parse_dir(s):
-    if not s:
-        return ""
-    s = str(s).strip()
-    m = re.fullmatch(r"\d+(\.\d+)?", s)
-    if m:
-        return str(int(float(s)) % 360)
-    t = s.split("往")[-1] if "往" in s else s
-    for k, v in DIR_MAP:
-        if k in t:
-            return str(v)
-    return ""
+KM = re.compile(r"(\d+(?:\.\d+)?)\s*(?:[Kk]|公里)(?:\s*\+?\s*(\d{1,3})\s*[mｍM]?)?")
 
 
-def parse_limit(s):
-    if not s:
-        return ""
-    m = re.search(r"\d+", str(s))
-    return m.group() if m else ""
+def km_of(addr):
+    m = KM.search(addr)
+    return float(m.group(1)) + (int(m.group(2)) / 1000 if m.group(2) else 0) if m else None
 
 
-def num(s):
-    try:
-        return float(str(s).replace(",", "").strip())
-    except (TypeError, ValueError):
-        return None
-
-
-def rows_from_csv(path):
-    text = read_text(path)
-    lines = [l for l in text.splitlines() if l.strip()]
-    if len(lines) < 2:
-        return []
-    rdr = list(csv.reader(lines))
-    header, body = rdr[0], rdr[1:]
-    idx = map_columns(header)
+def km_pairs(addr):
+    a = addr.replace("主線", "")
+    num = r"(\d+(?:\.\d+)?)\s*(?:[Kk]|公里)?\s*(?:\+\s*(\d{1,3})\s*[mｍM]?)?"
     out = []
-    for r in body:
-        def g(f):
-            i = idx.get(f)
-            return r[i].strip() if i is not None and i < len(r) else ""
-        out.append({
-            "id": g("id"), "name": g("name") or g("dist") or g("city"),
-            "x": num(g("lon")), "y": num(g("lat")),
-            "limit": parse_limit(g("limit")), "dir": parse_dir(g("dir")),
-            "extra": g("item"),
-            "raw_addr": " ".join(filter(None, [g("city"), g("dist"), g("name")])),
-        })
+    # 「台9線110k+960m至蘇澳鎮台9線108k+224m」中間可能夾地名
+    for m in re.finditer(num + r"\s*(?:處)?\s*(?:至|~|-)\s*(?:[^\d,;；/]{0,4}台\d+線)?" + num + r"\s*(?:[Kk]|公里|[mｍ]|\()", norm_road(a)):
+        v = [float(m.group(1)) + int(m.group(2) or 0) / 1000, float(m.group(3)) + int(m.group(4) or 0) / 1000]
+        if 0.2 < abs(v[0] - v[1]) < 30:
+            out.append(tuple(v))
     return out
 
 
-def rows_from_json(path):
-    data = json.loads(read_text(path))
-    if isinstance(data, dict):
-        for k in ("data", "result", "records", "features", "items"):
-            if isinstance(data.get(k), list):
-                data = data[k]
-                break
-            if isinstance(data.get(k), dict) and isinstance(data[k].get("records"), list):
-                data = data[k]["records"]
-                break
-    if not isinstance(data, list) or not data:
-        return []
-    if not isinstance(data[0], dict):
-        return []
-    header = list(data[0].keys())
-    idx = map_columns(header)
-    rev = {f: header[i] for f, i in idx.items()}
-    out = []
-    for d in data:
-        def g(f):
-            k = rev.get(f)
-            return str(d.get(k, "")).strip() if k else ""
-        out.append({
-            "id": g("id"), "name": g("name") or g("dist") or g("city"),
-            "x": num(g("lon")), "y": num(g("lat")),
-            "limit": parse_limit(g("limit")), "dir": parse_dir(g("dir")),
-            "extra": g("item"),
-            "raw_addr": " ".join(filter(None, [g("city"), g("dist"), g("name")])),
-        })
-    return out
+class Stakes:
+    """里程牌：公路編號 -> 依里程排序的座標"""
 
+    def __init__(self):
+        acc = defaultdict(lambda: defaultdict(list))
+        text = open(os.path.join(RAW, "thb_7040.csv"), "rb").read().decode("cp950", "replace")
+        for r in csv.DictReader(io.StringIO(text)):
+            m = re.match(r"(\d+)K\+(\d+)", r["起點樁號"] or "")
+            try:
+                p = (float(r["坐標-N-WGS84"]), float(r["坐標-E-WGS84"]))
+            except (TypeError, ValueError):
+                continue
+            if m and 21 < p[0] < 26.6 and 118 < p[1] < 123:
+                acc[norm_road(r["公路編號"]).replace("線", "")][round(int(m.group(1)) + int(m.group(2)) / 1000, 1)].append(p)
+        self.r = {}
+        for road, ks in acc.items():
+            pts = []
+            for k in sorted(ks):
+                v = sorted(ks[k])
+                pts.append((k, v[len(v) // 2]))     # 取中位點，避開個別錯誤
+            self.r[road] = pts
 
-# ---------------------------------------------------------------- 地理編碼
-
-class Geocoder:
-    """Nominatim（免費、需遵守 1 req/sec）。有 TGOS 金鑰的話優先用 TGOS，準確度高很多。"""
-
-    UA = "speedcam-dataprep/1.0 (contact: your-email@example.com)"
-
-    def __init__(self, cache_path, tgos_key=None):
-        self.cache_path = cache_path
-        self.tgos_key = tgos_key
-        self.cache = {}
-        if os.path.exists(cache_path):
-            self.cache = json.load(open(cache_path, encoding="utf-8"))
-
-    def save(self):
-        json.dump(self.cache, open(self.cache_path, "w", encoding="utf-8"),
-                  ensure_ascii=False, indent=1)
-
-    def lookup(self, addr):
-        if not addr:
+    def at(self, road, km, near=None):
+        pts = self.r.get(road)
+        if not pts or km is None:
             return None
-        if addr in self.cache:
-            c = self.cache[addr]
-            return tuple(c) if c else None
-        res = self._nominatim(addr)
-        self.cache[addr] = list(res) if res else None
-        time.sleep(1.1)
-        return res
+        lo = [p for p in pts if p[0] <= km + 1e-6]
+        hi = [p for p in pts if p[0] >= km - 1e-6]
+        if not lo or not hi:
+            e = lo[-1] if lo else hi[0]
+            return e[1] if abs(e[0] - km) <= 0.6 else None
+        a, b = lo[-1], hi[0]
+        if b[0] - a[0] < 1e-6:
+            return a[1]
+        if b[0] - a[0] > 3:
+            return None
+        t = (km - a[0]) / (b[0] - a[0])
+        return (a[1][0] + (b[1][0] - a[1][0]) * t, a[1][1] + (b[1][1] - a[1][1]) * t)
 
-    def _nominatim(self, addr):
-        q = urllib.parse.urlencode({
-            "q": addr if "台" in addr or "臺" in addr else "台灣 " + addr,
-            "format": "json", "limit": 1, "countrycodes": "tw",
-        })
-        url = "https://nominatim.openstreetmap.org/search?" + q
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": self.UA})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                j = json.load(r)
-            if j:
-                lat, lon = float(j[0]["lat"]), float(j[0]["lon"])
-                return (lat, lon) if in_taiwan(lat, lon) else None
-        except Exception as e:
-            print(f"    地理編碼失敗 {addr}: {e}", file=sys.stderr)
+    def tangent(self, road, km, w=0.25):
+        """里程增加方向的方位"""
+        for ww in (w, 0.6, 1.2):
+            a, b = self.at(road, km - ww), self.at(road, km + ww)
+            if a is None: a, bb = self.at(road, km), b
+            else: bb = b or self.at(road, km)
+            if a and bb and dist(a, bb) > 100:
+                return bearing(a, bb)
         return None
 
 
-# ---------------------------------------------------------------- 去重
+# ---------------------------------------------------------------- 國道線形
+class Motorway:
+    def __init__(self):
+        self.grid = defaultdict(list)
+        els = json.load(open(os.path.join(RAW, "osm_motorway.json"), encoding="utf-8"))["elements"]
+        for w in els:
+            t, g = w["tags"], [(p["lat"], p["lon"]) for p in w.get("geometry", [])]
+            lim = re.match(r"\d+", t.get("maxspeed", ""))
+            for a, b in zip(g, g[1:]):
+                if t.get("oneway") == "-1":
+                    a, b = b, a
+                s = (a, b, t.get("ref", ""), int(lim.group()) if lim else None)
+                n = max(1, int(dist(a, b) // 400) + 1)
+                for i in range(n + 1):
+                    c = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+                    self.grid[(round(c[0] * 200), round(c[1] * 200))].append(s)
 
-def dedupe(points):
-    buckets = {}
-    kept = []
-    for p in points:
-        gx, gy = round(p["lat"], 3), round(p["lon"], 3)
-        dup = False
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                for q in buckets.get((round(gx + dy * 0.001, 3), round(gy + dx * 0.001, 3)), []):
-                    if haversine(p["lat"], p["lon"], q["lat"], q["lon"]) > DEDUP_METERS:
-                        continue
-                    pd, qd = p["dir"], q["dir"]
-                    if pd and qd:
-                        diff = abs(int(pd) - int(qd)) % 360
-                        diff = min(diff, 360 - diff)
-                        if diff > DEDUP_ANGLE:
-                            continue
-                    # 合併：補上對方缺的欄位
-                    for f in ("limit", "dir", "name"):
-                        if not q[f] and p[f]:
-                            q[f] = p[f]
-                    dup = True
-                    break
-                if dup:
-                    break
-            if dup:
-                break
-        if not dup:
-            buckets.setdefault((gx, gy), []).append(p)
-            kept.append(p)
-    return kept
+    def near(self, p, radius):
+        gy, gx = round(p[0] * 200), round(p[1] * 200)
+        seen = {}
+        for y in (-1, 0, 1):
+            for x in (-1, 0, 1):
+                for s in self.grid[(gy + y, gx + x)]:
+                    d = seg_dist(p, s[0], s[1])
+                    if d <= radius:
+                        seen[(s[0], s[1])] = (d, s)
+        return sorted(seen.values(), key=lambda v: v[0])
+
+
+FWY = {"一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六": "6", "八": "8", "十": "10", "三甲": "3甲", "二甲": "2甲"}
+
+
+def fwy_ref(name):
+    m = re.search(r"國道([一二三四五六七八九十\d]+)號?(甲)?", name)
+    if not m:
+        return None
+    n = m.group(1)
+    return (n if n.isdigit() else FWY.get(n, "")) + (m.group(2) or "")
 
 
 # ---------------------------------------------------------------- 主流程
-
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--in", dest="indir", default="raw", help="原始檔資料夾")
-    ap.add_argument("--out", default="cameras.csv")
-    ap.add_argument("--geocode", action="store_true", help="對缺座標者做地理編碼（慢）")
-    ap.add_argument("--tgos-key", default=None, help="TGOS API 金鑰（預留）")
-    args = ap.parse_args()
+    stakes, mw = Stakes(), Motorway()
+    rows = list(csv.DictReader(open(os.path.join(RAW, "npa_7320.csv"), encoding="utf-8-sig")))[1:]
+    out, notes = [], []
+    st = defaultdict(int)
 
-    if not os.path.isdir(args.indir):
-        print(f"找不到資料夾 {args.indir}，請先建立並放入下載的 csv/json", file=sys.stderr)
-        sys.exit(1)
+    # 國道：由同一條國道其他測速點的里程，推算「里程增加」的走向
+    fw = defaultdict(list)
+    for r in rows:
+        ref = fwy_ref(r["CityName"]) if r["CityName"].startswith("國道") else None
+        k = km_of(r["Address"])
+        if ref and k is not None:
+            fw[(ref, "高架" in r["Address"])].append((k, (float(r["Latitude"]), float(r["Longitude"]))))
+    for v in fw.values():
+        v.sort()
 
-    files = sorted(f for f in os.listdir(args.indir)
-                   if f.lower().endswith((".csv", ".json")))
-    if not files:
-        print(f"{args.indir} 內沒有 csv/json", file=sys.stderr)
-        sys.exit(1)
+    def fwy_dir(ref, p, km, nom, elevated):
+        inc = nom in (90, 135, 180)
+        # 座標與里程對得起來的鄰點才採用（原始資料有少數座標標錯）
+        v = [x for x in fw.get((ref, elevated), []) + fw.get((ref, not elevated), [])
+             if km is not None and 0.8 < abs(x[0] - km) < 40
+             and 0.45 * abs(x[0] - km) - 0.3 < dist(p, x[1]) / 1000 < 1.03 * abs(x[0] - km) + 0.3]
+        v.sort()
+        lo, hi = [x for x in v if x[0] < km][-1:], [x for x in v if x[0] > km][:1]
+        a = lo[0][1] if lo else p
+        b = hi[0][1] if hi else p
+        guess = bearing(a, b) if dist(a, b) > 500 else None
+        guess = nom if guess is None else (guess if inc else (guess + 180) % 360)
+        if adiff(guess, nom) > 115:
+            guess = nom
+        cand = [(d, s) for d, s in mw.near(p, 120) if s[2].split(";")[0] == ref]
+        cand = [(d + adiff(bearing(s[0], s[1]), guess) * 0.5, s) for d, s in cand if adiff(bearing(s[0], s[1]), guess) < 85]
+        if not cand:
+            return guess, TOL_NOMINAL
+        return bearing(*min(cand, key=lambda c: c[0])[1][:2]), TOL_ROAD
 
-    all_rows = []
-    for fn in files:
-        path = os.path.join(args.indir, fn)
-        rows = rows_from_csv(path) if fn.lower().endswith(".csv") else rows_from_json(path)
-        for r in rows:
-            r["src"] = fn
-        print(f"  讀取 {fn}: {len(rows)} 列")
-        all_rows.extend(rows)
-
-    gc = Geocoder("geocode_cache.json", args.tgos_key) if args.geocode else None
-
-    good, bad = [], []
-    for r in all_rows:
-        ll = normalize_xy(r["x"], r["y"])
-        if ll is None and gc:
-            ll = gc.lookup(r["raw_addr"])
-        if ll is None or not in_taiwan(*ll):
-            bad.append(r)
+    seen = set()
+    for r in rows:
+        p = (float(r["Latitude"]), float(r["Longitude"]))
+        if not (21 < p[0] < 26.6 and 118 < p[1] < 123):
+            notes.append(("座標異常，略過", r["Address"])); st["drop"] += 1
             continue
-        good.append({
-            "id": r["id"], "name": r["name"] or "測速照相",
-            "lat": round(ll[0], 6), "lon": round(ll[1], 6),
-            "limit": r["limit"], "dir": r["dir"], "src": r["src"],
-        })
-    if gc:
-        gc.save()
+        addr = r["Address"].strip()
+        city = r["CityName"].strip()
+        name = addr if city.startswith("國道") or addr.startswith(city) else city + addr
+        d, m = r["direct"].strip(), re.search(r"\d+", r["limit"])
+        limit = int(m.group()) if m else ""
+        nom = nominal(d)
 
-    before = len(good)
-    good = dedupe(good)
+        if "區間" in d or "區間" in addr:
+            sections(r, p, name, limit, stakes, out, notes, st)
+            continue
 
-    with open(args.out, "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(OUT_FIELDS)
-        for i, p in enumerate(good, 1):
-            w.writerow([p["id"] or f"P{i:05d}", p["name"], p["lat"], p["lon"],
-                        p["limit"], p["dir"], p["src"]])
+        # 兩方向速限不同，例如「南向50北向60」
+        two = re.findall(C + r"向(\d{2,3})", d)
+        items = [(CARD[c], int(v)) for c, v in two] if len(two) == 2 else [(nom, limit)]
+        for nm, lim in items:
+            b, tol = nm, TOL_NOMINAL
+            if nm is not None:
+                if city.startswith("國道"):
+                    b, tol = fwy_dir(fwy_ref(city), p, km_of(addr), nm, "高架" in addr)
+                    st["fwy_geom" if tol == TOL_ROAD else "fwy_guess"] += 1
+                else:
+                    road, km = road_of(addr), km_of(addr)
+                    q = stakes.at(road, km) if road and km is not None else None
+                    if q and dist(p, q) < 800:
+                        t = stakes.tangent(road, km)
+                        if t is not None:
+                            inc, dec = adiff(t, nm), adiff((t + 180) % 360, nm)
+                            if abs(inc - dec) > 40:
+                                b, tol = (t if inc < dec else (t + 180) % 360), TOL_ROAD; st["prov_geom"] += 1
+                            else:                   # 幾乎垂直：依「由北向南、由西向東」的編號慣例
+                                b, tol = (t if nm in (90, 135, 180) else (t + 180) % 360), TOL_ROAD; st["prov_conv"] += 1
+            key = (round(p[0], 5), round(p[1], 5), None if b is None else round(b / 45), lim)
+            if key in seen:
+                st["dup"] += 1
+                continue
+            seen.add(key)
+            out.append(dict(kind="FIXED", name=name, p=p, limit=lim, b=b, tol=tol, src="警政署"))
+            st["FIXED"] += 1
 
-    if bad:
-        with open("unresolved.csv", "w", encoding="utf-8", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["來源檔", "編號", "地點描述", "速限", "方向", "原始X", "原始Y"])
-            for r in bad:
-                w.writerow([r["src"], r["id"], r["raw_addr"], r["limit"], r["dir"], r["x"], r["y"]])
+    bays(mw, out, st)
 
-    print(f"\n讀入 {len(all_rows)} 列")
-    print(f"有效座標 {before} 點，去重後 {len(good)} 點 -> {args.out}")
-    if bad:
-        print(f"缺座標 {len(bad)} 點 -> unresolved.csv"
-              + ("" if args.geocode else "（可加 --geocode 嘗試自動定位）"))
+    n = defaultdict(int)
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(FIELDS)
+        for o in out:
+            n[o["kind"]] += 1
+            e = o.get("end")
+            w.writerow([f"{o['kind'][0]}{n[o['kind']]:04d}", o["kind"], re.sub(r"\s+", " ", o["name"]), round(o["p"][0], 6), round(o["p"][1], 6),
+                        o["limit"] or "", "" if o["b"] is None else round(o["b"]) % 360, "" if o["b"] is None else o["tol"],
+                        round(e[0], 6) if e else "", round(e[1], 6) if e else "", round(o["len"]) if o.get("len") else "", o["src"]])
+    print(dict(st)); print("輸出", dict(n), "->", os.path.relpath(OUT, ROOT))
+    for a, b in notes:
+        print("  ※", a, "｜", b)
+    if n["FIXED"] < 1000 or n["SECTION"] < 40:
+        sys.exit("筆數異常偏低，停止輸出")
+
+
+# ---------------------------------------------------------------- 區間測速
+# 文字沒有里程或非省道者，逐筆指定（起點, 終點, 長度 m）；座標取自警政署該筆與 OSM 隧道洞口
+def tunnel(name, ref=None):
+    """OSM 雙孔隧道 -> [(入口, 出口, 長度)]，依 oneway 方向"""
+    res = []
+    for w in json.load(open(os.path.join(RAW, "osm_misc.json"), encoding="utf-8"))["elements"]:
+        t = w.get("tags", {})
+        if w["type"] != "way" or t.get("name") != name or t.get("highway") not in ("primary", "secondary", "trunk"):
+            continue
+        if ref != t.get("ref"):
+            continue
+        g = [(q["lat"], q["lon"]) for q in w["geometry"]]
+        L = sum(dist(a, b) for a, b in zip(g, g[1:]))
+        res.append((g[0], g[-1], L, t.get("oneway") == "yes"))
+    return res
+
+
+def sections(r, p, name, limit, stakes, out, notes, st):
+    addr, d = r["Address"], r["direct"]
+    clean = re.sub(r"[(（](雙向|區間測速)[)）]|，雙向", "", name).replace("區間測速", "")
+
+    def add(a, b, L, label=""):
+        if min(dist(p, a), dist(p, b)) > L + 1500:
+            notes.append(("區間換算離原始座標太遠，改為單點提醒", addr)); return False
+        for o in out:                      # 同一方向重複
+            if o["kind"] == "SECTION" and o.get("end") and dist(o["p"], a) < 150 and dist(o["end"], b) < 150:
+                return True
+        out.append(dict(kind="SECTION", name=clean + label, p=a, end=b, len=L, limit=limit, b=None, tol=TOL_ROAD, src="警政署"))
+        out[-1]["b"] = start_b(a, b)
+        st["SECTION"] += 1
+        return True
+
+    cur = {}
+
+    def start_b(a, b):
+        return cur.get((a, b), bearing(a, b))
+
+    ok = False
+    road, pairs = road_of(addr), km_pairs(addr)
+    if road and pairs:
+        both = "雙向" in d or "雙向" in addr
+        inc = [q for q in pairs if q[0] < q[1]]
+        dec = [q for q in pairs if q[0] > q[1]]
+        if inc and dec:
+            both = False                   # 兩方向各自列出
+        jobs = pairs + ([(b, a) for a, b in pairs] if both else [])
+        for ka, kb in jobs:
+            a, b = stakes.at(road, ka), stakes.at(road, kb)
+            if not a or not b:
+                notes.append((f"里程牌查無 {road} {ka}~{kb}", addr)); continue
+            t = stakes.tangent(road, ka)
+            nm = nominal(d)
+            if not both and not (inc and dec) and nm is not None and adiff(bearing(a, b), nm) > 90:
+                a, b, ka, kb = b, a, kb, ka       # 文字里程順序與行車方向相反
+                t = stakes.tangent(road, ka)
+            if t is not None:
+                cur[(a, b)] = t if kb > ka else (t + 180) % 360
+            ok |= add(a, b, abs(kb - ka) * 1000)
+    if ok:
+        return
+
+    # 隧道
+    for key, nm, ref in (("自強隧道", "自強隧道", None), ("辛亥隧道", "辛亥隧道", None), ("仁水", "仁水隧道", "9"), ("中仁", "中仁隧道", "9")):
+        if key in addr:
+            for a, b, L, one in tunnel(nm, ref):
+                if dist(p, a) > 9000 or L < 300: continue
+                ok |= add(a, b, L)
+                if not one: ok |= add(b, a, L)
+            if ok: return
+    if "金門大橋" in addr:                  # 兩方向各有一筆起點座標
+        W, E = (24.44675, 118.26236), (24.452068, 118.303474)
+        L = abs(km_pairs(addr)[0][0] - km_pairs(addr)[0][1]) * 1000
+        if add(E, W, L) if "西向" in addr else add(W, E, L): return
+    if not ok:
+        out.append(dict(kind="SECTION", name=clean, p=p, limit=limit, b=nominal(d), tol=TOL_NOMINAL, src="警政署"))
+        st["SECTION_point"] += 1
+        notes.append(("區間無法換算終點，只做接近提醒", addr))
+
+
+# ---------------------------------------------------------------- 避車彎
+def bays(mw, out, st):
+    f = os.path.join(RAW, "osm_bays.json")
+    if not os.path.exists(f):
+        print("※ 沒有避車彎資料"); return
+    kept = []
+    for e in json.load(open(f, encoding="utf-8"))["elements"]:
+        c = e.get("center") or e
+        p = (c["lat"], c["lon"])
+        near = mw.near(p, 60)
+        if not near:
+            st["bay_not_freeway"] += 1; continue
+        _, s = near[0]
+        b = bearing(s[0], s[1])
+        if any(dist(p, q) < 150 and adiff(b, bb) < 60 for q, bb in kept):
+            continue
+        kept.append((p, b))
+        compass = "北東南西"[round(b / 90) % 4]
+        out.append(dict(kind="BAY", name=f"國道{s[2].split(';')[0]}號 避車彎（往{compass}）", p=p, limit=s[3], b=b, tol=TOL_ROAD, src="OpenStreetMap"))
+        st["BAY"] += 1
 
 
 if __name__ == "__main__":

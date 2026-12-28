@@ -10,7 +10,8 @@ NPA = ("https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/"
        "EA5E6FCD-B82D-43B7-A5CF-E9893253187E/resource/7619119A-BA1B-4BF7-B6CB-69527C1D1F40/download")
 # 公路局「省道里程坐標」 https://data.gov.tw/dataset/7040 （用來換算區間測速起訖點）
 THB = "https://www.thb.gov.tw/Common/ThbOpenDataService.ashx?SN=484&format=4&rel=156905"
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter"]
 
 # OpenStreetMap（ODbL）：避車彎、國道車道（方向與速限）、里程牌、區間測速隧道
 Q_BAYS = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
@@ -19,19 +20,19 @@ Q_MISC = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
 node["highway"="milestone"](area.tw);out;
 way["tunnel"]["highway"]["name"~"自強隧道|辛亥隧道|瑪陵|東澳隧道|觀音隧道|谷風隧道|中仁隧道|仁水隧道|草埔"](area.tw);out geom;"""
 Q_MOTORWAY = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
-way["highway"="motorway"]["maxspeed"](area.tw);out geom;"""
+way["highway"="motorway"](area.tw);out geom;"""
 
 
-def get(url, data=None, tries=3, relaxed=False):
+def get(url, data=None, tries=3, relaxed=False, timeout=120):
     ctx = ssl.create_default_context()
     if relaxed:  # 部分政府憑證缺 Subject Key Identifier：只放寬該項嚴格檢查，仍驗證憑證鏈
         ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
     for n in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=UA), timeout=300, context=ctx) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=UA), timeout=timeout, context=ctx) as r:
                 return r.read()
         except Exception as e:
-            print(f"  第 {n+1} 次失敗：{e}", file=sys.stderr)
+            print(f"  {url[:45]} 第 {n+1} 次失敗：{e}", file=sys.stderr)
             time.sleep(15 * (n + 1))
     return None
 
@@ -42,13 +43,13 @@ def save(name, blob, min_size):
         return False
     with open(os.path.join(RAW, name), "wb") as f:
         f.write(blob)
-    print(f"✓ {name} {len(blob):,} bytes")
+    print(f"✓ {name} {len(blob):,} bytes", flush=True)
     return True
 
 
 def overpass(q):
     for u in OVERPASS:
-        b = get(u, urllib.parse.urlencode({"data": q}).encode(), tries=3)
+        b = get(u, urllib.parse.urlencode({"data": q}).encode(), tries=2, timeout=260)
         if b and b.lstrip().startswith(b"{"):
             return b
     return None
