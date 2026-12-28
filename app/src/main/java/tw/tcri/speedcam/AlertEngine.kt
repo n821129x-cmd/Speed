@@ -120,8 +120,10 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         }
 
         // 車速太低（停等、GPS 漂移）不主動出聲
+        var announced = false
         if (best != null && f.kmh > 15 && !alerted.containsKey(best.id)) {
             alerted[best.id] = best
+            announced = true
             out.add(Alert.Approach(best, bestD.roundToInt()))
         }
 
@@ -130,7 +132,9 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         val instOver = limit != null && speed > limit + TOLERANCE_KMH
         if (instOver) {
             val repeat = if (best == null) SECTION_REPEAT_MS else OVERSPEED_REPEAT_MS
-            if (!overActive || f.timeMs - lastOver >= repeat) {
+            if (announced) {
+                lastOver = f.timeMs - repeat + 4000   // 先講完測速點，4 秒後接著警告超速
+            } else if (!overActive || f.timeMs - lastOver >= repeat) {
                 lastOver = f.timeMs
                 out.add(Alert.Overspeed(speed, limit!!))
             }

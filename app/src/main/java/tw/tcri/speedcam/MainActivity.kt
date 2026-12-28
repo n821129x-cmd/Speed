@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var demoUntil = 0L
+    private var miniOpenedAt = 0L
     private var ringingFor: String? = null
 
     private val redraw: () -> Unit = { render() }
@@ -103,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         DriveBus.appVisible = true
+        if (System.currentTimeMillis() - miniOpenedAt > 3000) MiniActivity.close()   // 回到 App 就收起小視窗
         DriveBus.listeners.add(redraw)
         DriveBus.notifyChanged()
         window.decorView.postDelayed({ if (!isDestroyed) showNotes() }, 2500)   // 語音引擎就緒後更新說明
@@ -223,8 +225,8 @@ class MainActivity : AppCompatActivity() {
         v<View>(R.id.imgSection).visibility = if (pic == Prefs.PIC_TEXT) View.GONE else View.VISIBLE
         v<TextView>(R.id.tvKind).text = when {
             cam == null -> if (running) (if (fix) "附近沒有測速點" else "等待 GPS 訊號") else "準備好了"
-            pointOver -> "超速 ${s.speed - s.limit!!}，請減速"
-            else -> "${Texts.distance(s.meters)} ${cam.kind.label}"
+            pointOver -> "超速 ${s.speed - s.limit!!}\n請減速"
+            else -> "${Texts.distance(s.meters)}\n${cam.kind.label}"
         }
         v<TextView>(R.id.tvKind).setTextColor(ContextCompat.getColor(this, if (pointOver) R.color.danger else R.color.text))
         v<TextView>(R.id.tvName).text = when {
@@ -365,6 +367,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 開小視窗，並回到 Google 地圖 */
     private fun openMini() {
+        miniOpenedAt = System.currentTimeMillis()
         startActivity(Intent(this, MiniActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         handler.postDelayed({
             packageManager.getLaunchIntentForPackage(NavListener.MAPS)?.let { open(it) }

@@ -52,7 +52,7 @@ class SpeedService : Service(), LocationListener {
     private var island: IslandView? = null
     private val redrawIsland: () -> Unit = {
         island?.let {
-            it.visibility = if (DriveBus.appVisible) android.view.View.GONE else android.view.View.VISIBLE   // 在 App 內不重複顯示
+            it.visibility = if (DriveBus.appVisible || DriveBus.miniVisible) android.view.View.GONE else android.view.View.VISIBLE   // 不重複顯示
             it.set(DriveBus.state, DriveBus.hasFix, NavBus.step)
         }
     }

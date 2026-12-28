@@ -17,7 +17,7 @@ PY
 }
 tap(){ read a b c d <<< "$(box "$1")"; [ -z "$a" ] && return 1; adb shell input tap $(( (a+c)/2 )) $(( (b+d)/2 )); }
 tab(){ read a b c d <<< "$(box tabs)"; adb shell input tap $(( $1==0 ? (a*3+c)/4 : (a+c*3)/4 )) $(( (b+d)/2 )); sleep 1; }
-find_tap(){ for k in 1 2 3 4; do tap "$1" && return 0; adb shell input swipe 500 1500 500 800 300; sleep 1; done; say "找不到 $1"; return 1; }
+find_tap(){ for k in 1 2 3 4 5 6 7 8; do tap "$1" && return 0; adb shell input swipe 500 900 500 300 300; sleep 1; done; say "找不到 $1"; return 1; }
 alerts(){ adb logcat -d -s SpeedCam:I | grep -o "ALERT.*"; }
 feed(){ # 每秒一點：$1 起點秒 $2 終點秒（0 = 到達測速點）
 python3 - $1 $2 <<'PY'
@@ -57,7 +57,7 @@ adb shell dumpsys activity activities | grep -m2 -E "mWindowingMode=pinned|windo
 
 say "從車機停止與啟動（App 在背景）"
 adb shell am force-stop com.google.android.apps.maps; adb shell input keyevent HOME; sleep 1
-adb shell cmd media_session dispatch pause; sleep 2; echo "停止後服務數: $(adb shell dumpsys activity services $P | grep -c SpeedService)" | tee -a $LOG
+adb shell cmd media_session dispatch pause; sleep 2; echo "停止後前景服務數: $(adb shell dumpsys activity services $P | grep -c isForeground=true)" | tee -a $LOG
 adb shell cmd media_session dispatch play; sleep 3; adb shell dumpsys activity services $P | grep -E "isForeground" | cut -c1-60 | tee -a $LOG
 
 say "示範畫面"
@@ -70,15 +70,38 @@ adb shell cmd uimode night yes; sleep 3; demo demoFork 11-dark
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 3; demo demoFixed 12-land
 adb shell settings put system user_rotation 0; adb shell cmd uimode night no; sleep 2
 
-say "走哪條：嘗試以 Google 地圖實際導航"
+say "走哪條：以 Google 地圖實際導航國1南向 → 台南"
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 4       # 收起小視窗
+adb shell appops set $P SYSTEM_ALERT_WINDOW ignore
 adb shell cmd notification allow_listener $P/$P.NavListener
-adb shell pm list packages | grep -E "apps.maps" | tee -a $LOG
-adb shell cmd locale set-app-locales com.google.android.apps.maps --locales zh-TW 2>/dev/null
+adb shell cmd locale set-app-locales com.google.android.apps.maps --locales zh-TW
 for g in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant com.google.android.apps.maps android.permission.$g 2>/dev/null; done
-feed -26 120 & F=$!
-adb shell am start -a android.intent.action.VIEW -d "google.navigation:q=22.9977,120.2127" com.google.android.apps.maps >/dev/null 2>&1; sleep 12; shot 13-maps
-for k in 1 2 3 4 5; do tap "略過|跳過|確定|我知道了|知道了|開始|接受並繼續|SKIP|Skip|OK|Got it|GOT IT|Start|Accept &amp; continue|不用了，謝謝" && sleep 3; done; sleep 8; shot 14-maps
-adb shell run-as $P cat files/nav_log.txt 2>/dev/null | tail -20 | tee -a $LOG
+python3 - > /tmp/freeway.txt <<'PY'
+import sys; sys.path.insert(0,'tools'); from build_cameras import *
+rows=list(csv.DictReader(open('data/raw/npa_7320.csv',encoding='utf-8-sig')))[1:]; fw=defaultdict(list)
+for r in rows:
+    if r['CityName']=='國道一號' and '高架' not in r['Address'] and km_of(r['Address']): fw[('1',False)].append((km_of(r['Address']),(float(r['Latitude']),float(r['Longitude']))))
+fw[('1',False)].sort(); F=FreewayKm(fw); k=311.0
+while k<319.6:
+    h=F.at('1',k,True)
+    if h: print(f"{h[0][1]:.6f} {h[0][0]:.6f}")
+    k+=0.035
+PY
+echo "軌跡點數 $(wc -l < /tmp/freeway.txt)" | tee -a $LOG
+python3 - <<'PY' & F=$!
+import subprocess,time
+L=[l.split() for l in open('/tmp/freeway.txt')]; t=time.time()
+def fix(p): subprocess.run(['adb','emu','geo','fix',p[0],p[1],'10','10','62'],stdout=subprocess.DEVNULL,stdin=subprocess.DEVNULL)
+for _ in range(45): fix(L[0]); time.sleep(1)
+t=time.time()
+for p in L: fix(p); t+=1; time.sleep(max(0,t-time.time()))
+PY
+adb logcat -c; adb shell am start -a android.intent.action.VIEW -d "google.navigation:q=22.9971,120.2127" com.google.android.apps.maps >/dev/null 2>&1; sleep 10
+for k in 1 2 3 4 5; do tap "略過|我知道了|知道了|確定|開始|接受並繼續|不用了，謝謝|關閉" && sleep 4; done; sleep 6; shot 13-maps
+for k in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 20; case $k in 3|6|9|12) adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; shot 14-nav-$k; adb shell input keyevent HOME;; esac; done
+adb shell dumpsys notification --noredact | grep -A60 "pkg=com.google.android.apps.maps" | grep -E "category|flags=|android\.(title|text|subText|bigText|template|largeIcon)|channel=" | cut -c1-200 | sed -n 1,24p | tee -a $LOG
+adb shell run-as $P cat files/nav_log.txt 2>/dev/null | tee -a $LOG
+alerts | tee -a $LOG
 kill $F 2>/dev/null
 
 say "閃退紀錄"

@@ -21,8 +21,8 @@ class MiniActivity : Activity() {
 
     private var visible = false
 
-    override fun onStart() { super.onStart(); visible = true; DriveBus.listeners.add(redraw); redraw() }
-    override fun onStop() { visible = false; DriveBus.listeners.remove(redraw); super.onStop() }
+    override fun onStart() { super.onStart(); visible = true; current = this; DriveBus.miniVisible = true; DriveBus.listeners.add(redraw); redraw() }
+    override fun onStop() { visible = false; DriveBus.miniVisible = false; DriveBus.listeners.remove(redraw); super.onStop() }
 
     override fun onResume() {
         super.onResume()
@@ -38,5 +38,12 @@ class MiniActivity : Activity() {
         // 放大 → 開主畫面；按 X 關閉（此時已不可見）→ 直接結束
         if (visible) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
+    }
+
+    override fun onDestroy() { if (current === this) current = null; super.onDestroy() }
+
+    companion object {
+        private var current: MiniActivity? = null
+        fun close() { current?.finish() }
     }
 }

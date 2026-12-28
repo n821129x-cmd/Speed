@@ -51,6 +51,7 @@ class Announcer private constructor(ctx: Context) {
 
     /** 交流道／岔路語音 */
     fun nav(text: String) {
+        android.util.Log.i("SpeedCam", "ALERT 走哪條：$text")
         if (Prefs.sound(app) == Prefs.SOUND_VOICE) speaker.say(text)
     }
 

@@ -82,6 +82,15 @@ class AlertEngineTest {
         assertFalse(r.last().second.over)
     }
 
+    @Test fun overspeedFollowsApproachWithinFiveSeconds() {
+        val c = cam(Kind.FIXED, 24.0, 121.0, 110, 0f)
+        val e = AlertEngine { _, _ -> listOf(c) }.apply { warnFixed = 500 }
+        val r = drive(e, listOf(move(24.0 to 121.0, 180.0, 1500.0), 24.0 to 121.0), { 122.0 })
+        val i = r.indexOfFirst { it.third.any { a -> a is Alert.Approach } }
+        val j = r.indexOfFirst { it.third.any { a -> a is Alert.Overspeed } }
+        assertTrue("$i $j", j - i in 3..5)
+    }
+
     @Test fun parallelRoadIsIgnored() {
         val c = cam(Kind.FIXED, 24.0, 121.004, 60, null)   // 東側約 400 m 的平行道路
         val e = AlertEngine { _, _ -> listOf(c) }

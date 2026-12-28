@@ -5,6 +5,8 @@ object DriveBus {
     var running = false
     /** 主畫面正在前景 */
     var appVisible = false
+    /** 小視窗開著 */
+    var miniVisible = false
     var state = DriveState()
     var status = "尚未啟動"
     /** 有有效的 GPS 訊號 */
