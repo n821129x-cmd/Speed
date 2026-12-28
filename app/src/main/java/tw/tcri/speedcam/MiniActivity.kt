@@ -19,8 +19,10 @@ class MiniActivity : Activity() {
         setContentView(img)
     }
 
-    override fun onStart() { super.onStart(); DriveBus.listeners.add(redraw); redraw() }
-    override fun onStop() { DriveBus.listeners.remove(redraw); super.onStop() }
+    private var visible = false
+
+    override fun onStart() { super.onStart(); visible = true; DriveBus.listeners.add(redraw); redraw() }
+    override fun onStop() { visible = false; DriveBus.listeners.remove(redraw); super.onStop() }
 
     override fun onResume() {
         super.onResume()
@@ -32,6 +34,9 @@ class MiniActivity : Activity() {
 
     override fun onPictureInPictureModeChanged(pip: Boolean, c: Configuration) {
         super.onPictureInPictureModeChanged(pip, c)
-        if (!pip) { startActivity(Intent(this, MainActivity::class.java)); finish() }
+        if (pip) return
+        // 放大 → 開主畫面；按 X 關閉（此時已不可見）→ 直接結束
+        if (visible) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
     }
 }

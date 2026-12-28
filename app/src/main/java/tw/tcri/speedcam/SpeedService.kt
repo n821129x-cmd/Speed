@@ -31,9 +31,13 @@ class SpeedService : Service(), LocationListener {
         private const val ACTION_STOP = "tw.tcri.speedcam.STOP"
         private const val GPS_LOST_MS = 5000L
 
-        fun start(ctx: Context) {
-            val i = Intent(ctx, SpeedService::class.java)
-            ctx.startForegroundService(i)
+        fun start(ctx: Context) { ctx.startForegroundService(Intent(ctx, SpeedService::class.java)) }
+
+        /** 系統規定：App 不在畫面上時，要有「一律允許」定位才能啟動；硬啟動會閃退 */
+        fun canStart(ctx: Context): Boolean {
+            fun ok(p: String) = ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            return ok(android.Manifest.permission.ACCESS_FINE_LOCATION) && (DriveBus.appVisible || Build.VERSION.SDK_INT < 29 ||
+                    ok(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION))
         }
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, SpeedService::class.java)) }
     }
@@ -41,11 +45,17 @@ class SpeedService : Service(), LocationListener {
     private lateinit var lm: LocationManager
     private val announcer by lazy { Announcer.get(this) }
     private val engine = AlertEngine { la, lo -> CameraRepo.near(la, lo) }
+    private val headings = HeadingFilter()
     private val handler = Handler(Looper.getMainLooper())
 
     private var wm: WindowManager? = null
     private var island: IslandView? = null
-    private val redrawIsland: () -> Unit = { island?.set(DriveBus.state, DriveBus.hasFix, NavBus.step) }
+    private val redrawIsland: () -> Unit = {
+        island?.let {
+            it.visibility = if (DriveBus.appVisible) android.view.View.GONE else android.view.View.VISIBLE   // 在 App 內不重複顯示
+            it.set(DriveBus.state, DriveBus.hasFix, NavBus.step)
+        }
+    }
     private var prev: Location? = null
     private var lastFixAt = 0L
     private var lastNote = ""
@@ -127,12 +137,8 @@ class SpeedService : Service(), LocationListener {
             dt in 0.5..5.0 -> moved / dt * 3.6
             else -> 0.0
         }
-        val heading = when {
-            kmh <= 12 -> null
-            loc.hasBearing() -> loc.bearing.toDouble()
-            p != null && moved > 5 -> Geo.bearing(p.latitude, p.longitude, loc.latitude, loc.longitude)
-            else -> null
-        }
+        val now = loc.elapsedRealtimeNanos / 1_000_000
+        val heading = headings.update(now, loc.latitude, loc.longitude, kmh, if (loc.hasBearing()) loc.bearing.toDouble() else null)
         prev = loc
         lastFixAt = android.os.SystemClock.elapsedRealtime()
 
@@ -140,7 +146,7 @@ class SpeedService : Service(), LocationListener {
         engine.warnFixed = Prefs.distance(this).takeIf { it > 0 }
         engine.level = Prefs.level(this)
         val (state, alerts) = engine.update(
-            Fix(loc.elapsedRealtimeNanos / 1_000_000, loc.latitude, loc.longitude, kmh, heading)
+            Fix(now, loc.latitude, loc.longitude, kmh, heading)
         )
         // 同一秒多個告警時，只播最重要的一個
         alerts.maxByOrNull {
@@ -211,6 +217,7 @@ class SpeedService : Service(), LocationListener {
         wm = w
         island = v
         DriveBus.listeners.add(redrawIsland)
+        redrawIsland()
     }
 
     // ---------- 通知 ----------

@@ -30,3 +30,25 @@ object Geo {
         return d
     }
 }
+
+/**
+ * 行進方向。部分手機的 GPS 會回報錯誤或固定為 0 的方位，
+ * 因此以實際移動軌跡核對，兩者差太多就採用軌跡。
+ */
+class HeadingFilter {
+    private var lat = 0.0
+    private var lon = 0.0
+    private var at = 0L
+    private var course: Double? = null
+
+    fun update(timeMs: Long, la: Double, lo: Double, kmh: Double, gps: Double?): Double? {
+        if (at == 0L || timeMs - at > 10_000) { lat = la; lon = lo; at = timeMs; course = null }
+        else if (Geo.distance(lat, lon, la, lo) >= 12) {
+            course = Geo.bearing(lat, lon, la, lo)
+            lat = la; lon = lo; at = timeMs
+        }
+        if (kmh <= 12) return null
+        val c = course
+        return if (gps != null && (c == null || Geo.angleDiff(gps, c) <= 45)) gps else c
+    }
+}

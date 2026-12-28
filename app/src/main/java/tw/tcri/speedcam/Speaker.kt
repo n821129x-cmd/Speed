@@ -3,7 +3,12 @@ package tw.tcri.speedcam
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
 
@@ -66,6 +71,13 @@ class Speaker(private val ctx: Context) {
     private fun configure(): Boolean {
         val t = tts ?: return false
         t.setAudioAttributes(attrs)
+        t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) {}
+            override fun onDone(id: String?) { finished() }
+            override fun onStop(id: String?, interrupted: Boolean) { finished() }
+            @Deprecated("Deprecated in Java") override fun onError(id: String?) { finished() }
+            override fun onError(id: String?, code: Int) { finished() }
+        })
         val r = t.setLanguage(Locale.TAIWAN)
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
             if (t.setLanguage(Locale.CHINESE) == TextToSpeech.LANG_NOT_SUPPORTED) return false
@@ -102,15 +114,43 @@ class Speaker(private val ctx: Context) {
         false
     }
 
+    // ---------- 音訊焦點：播報時請音樂降低音量，講完立刻恢復 ----------
+
+    private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val main = Handler(Looper.getMainLooper())
+    private var pending = 0
+    private var held = false
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(attrs).build()
+    private val release = Runnable {
+        if (pending <= 0 && held) { audio.abandonAudioFocusRequest(focus); held = false }
+    }
+
+    /** 提示音與語音開始前呼叫；沒有語音時約 1.5 秒後自動釋放 */
+    fun duck() {
+        main.removeCallbacks(release)
+        if (!held) held = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        main.postDelayed(release, 1500)
+    }
+
+    private fun finished() = main.post {
+        pending = maxOf(0, pending - 1)
+        main.removeCallbacks(release)
+        main.postDelayed(release, 300)
+    }
+
     /** urgent = true 會插隊蓋掉正在播的內容（超速警告用） */
     fun say(text: String, urgent: Boolean = false) {
         if (!ready) return
-        tts?.speak(
+        duck()
+        pending++
+        val r = tts?.speak(
             text,
             if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
             null,
-            if (urgent) "urgent" else "normal"
+            "u${System.nanoTime()}"
         )
+        if (r != TextToSpeech.SUCCESS) finished()
     }
 
     fun shutdown() {

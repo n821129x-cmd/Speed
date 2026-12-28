@@ -3,6 +3,8 @@ package tw.tcri.speedcam
 /** 服務與畫面之間的狀態。只在主執行緒使用。 */
 object DriveBus {
     var running = false
+    /** 主畫面正在前景 */
+    var appVisible = false
     var state = DriveState()
     var status = "尚未啟動"
     /** 有有效的 GPS 訊號 */

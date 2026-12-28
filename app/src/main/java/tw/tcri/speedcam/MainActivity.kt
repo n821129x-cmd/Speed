@@ -102,13 +102,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        DriveBus.appVisible = true
         DriveBus.listeners.add(redraw)
+        DriveBus.notifyChanged()
+        window.decorView.postDelayed({ if (!isDestroyed) showNotes() }, 2500)   // 語音引擎就緒後更新說明
         showNotes()
         render()
     }
 
     override fun onStop() {
         DriveBus.listeners.remove(redraw)
+        DriveBus.appVisible = false
+        DriveBus.notifyChanged()
         super.onStop()
     }
 
@@ -117,9 +122,9 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    override fun onSaveInstanceState(out: Bundle) {
-        super.onSaveInstanceState(out)
-        out.putInt("tab", v<TabsView>(R.id.tabs).index)
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", v<TabsView>(R.id.tabs).index)
     }
 
     private fun showNotes() {

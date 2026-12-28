@@ -188,6 +188,22 @@ class AlertEngineTest {
         assertEquals(setOf("main", "gnd"), heard(AlertEngine.Level.GROUND, 95.0))
     }
 
+    /** GPS 方位固定回報 0、或完全沒有方位時，仍要能提醒 */
+    @Test fun badGpsBearingStillAlerts() {
+        val c = cam(Kind.FIXED, 24.0, 121.0, 100, 180f)
+        val a = move(24.0 to 121.0, 0.0, 1500.0)
+        for (gps in listOf<Double?>(0.0, null, 180.0)) {
+            val e = AlertEngine { _, _ -> listOf(c) }.apply { warnFixed = 500 }
+            val h = HeadingFilter(); val v = 95.0; var n = 0; var t = 1000L; var x = 0.0
+            while (x < 1500) {
+                val p = move(a, 180.0, x)
+                n += e.update(Fix(t, p.first, p.second, v, h.update(t, p.first, p.second, v, gps))).second.count { it is Alert.Approach }
+                x += v / 3.6; t += 1000
+            }
+            assertEquals("gps=$gps", 1, n)
+        }
+    }
+
     @Test fun parseBearingText() {
         assertNull(CameraRepo.parseBearing("南北雙向"))
         assertEquals(180f, CameraRepo.parseBearing("北向南"))

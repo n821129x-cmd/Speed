@@ -108,7 +108,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             if (c.kind == Kind.BAY && !bayEnabled) continue
             if (c.id == sec?.id || !levelOk(c, f)) continue
             val d = Geo.distance(f.lat, f.lon, c.lat, c.lon)
-            if (c.kind == Kind.SECTION && sec == null) tryEnter(c, d, f, prev, out)
+            if (c.kind == Kind.SECTION && sec == null) tryEnter(c, d, f, out)
             if (d > warn || !isAhead(c, d, f)) continue
             // 固定式與區間優先於避車彎
             val better = when {
@@ -180,7 +180,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
 
     // ---------- 區間平均速率 ----------
 
-    private fun tryEnter(c: Cam, d: Double, f: Fix, prev: Fix?, out: MutableList<Alert>) {
+    private fun tryEnter(c: Cam, d: Double, f: Fix, out: MutableList<Alert>) {
         val before = prevStartDist.put(c.id, d)
         if (c.lengthM == null || f.kmh < 10) return
         val h = f.heading ?: return

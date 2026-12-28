@@ -31,7 +31,9 @@ class Announcer private constructor(ctx: Context) {
         val mode = Prefs.sound(app)
         val warn = a is Alert.Overspeed || a is Alert.SectionOver
         if (warn && Prefs.vibrate(app)) buzz()
+        android.util.Log.i("SpeedCam", "ALERT ${text(a)}")
         if (mode == Prefs.SOUND_OFF) return
+        speaker.duck()
         when (a) {
             is Alert.Overspeed -> tone?.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 600)
             is Alert.SectionOver -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)

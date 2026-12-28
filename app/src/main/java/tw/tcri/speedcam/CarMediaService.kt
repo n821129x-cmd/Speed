@@ -62,6 +62,11 @@ object CarSession {
             session = s
             s.setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
+                    if (DriveBus.running) return
+                    if (!SpeedService.canStart(app)) {
+                        error(app, "請在手機開啟測速提醒並滑動啟動；要從車機啟動，請把定位改為「一律允許」")
+                        return
+                    }
                     try { SpeedService.start(app) }
                     catch (e: Exception) { error(app, "請先在手機開啟 App，滑動啟動一次") }
                 }
@@ -121,7 +126,7 @@ object CarSession {
                 .setActions(ACTIONS)
                 .setState(
                     if (active) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f
+                    PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (active) 1f else 0f
                 )
                 .addCustomAction(
                     PlaybackState.CustomAction.Builder(
