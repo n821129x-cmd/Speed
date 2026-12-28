@@ -3,7 +3,7 @@
 import os, ssl, sys, time, urllib.parse, urllib.request
 
 RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "raw")
-UA = {"User-Agent": "Mozilla/5.0 (speedcam open-data build; github.com/n821129x-cmd/Speed)"}
+UA = {"User-Agent": "Mozilla/5.0 (speedcam open-data build; github.com/n821129x-cmd/Speed)", "Accept": "*/*"}
 
 # 警政署「測速執法設置點」 https://data.gov.tw/dataset/7320 （每日更新，含國道與區間測速）
 NPA = ("https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/"
@@ -12,10 +12,9 @@ NPA = ("https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/"
 THB = "https://www.thb.gov.tw/Common/ThbOpenDataService.ashx?SN=484&format=4&rel=156905"
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
 
-# OpenStreetMap（ODbL）：避車彎、旁邊的車道（方向與速限）、里程牌、區間測速隧道
+# OpenStreetMap（ODbL）：避車彎、國道車道（方向與速限）、里程牌、區間測速隧道
 Q_BAYS = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
-nwr["highway"="emergency_bay"](area.tw)->.b;.b out geom;
-way["highway"~"^(motorway|trunk)$"](around.b:45);out geom;"""
+nwr["highway"="emergency_bay"](area.tw);out tags center;"""
 Q_MISC = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
 node["highway"="milestone"](area.tw);out;
 way["tunnel"]["highway"]["name"~"自強隧道|辛亥隧道|瑪陵|東澳隧道|觀音隧道|谷風隧道|中仁隧道|仁水隧道|草埔"](area.tw);out geom;"""
@@ -49,7 +48,7 @@ def save(name, blob, min_size):
 
 def overpass(q):
     for u in OVERPASS:
-        b = get(u, urllib.parse.urlencode({"data": q}).encode(), tries=2)
+        b = get(u, urllib.parse.urlencode({"data": q}).encode(), tries=3)
         if b and b.lstrip().startswith(b"{"):
             return b
     return None
