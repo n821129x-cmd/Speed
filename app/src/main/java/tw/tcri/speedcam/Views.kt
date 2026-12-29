@@ -424,7 +424,8 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
 
 /**
  * 車機小卡片的圖（方形滿版、純色底、白字無陰影）。
- * 平常是藍底大時速，下面一行寫目前狀態；快到交流道才換成箭頭加小時速。
+ * 圖上只放一直在變、要一眼看到的數字；是什麼狀況、在哪裡，寫在框框下方的文字（CarSession.carText）。
+ * 平常是藍底大時速；快到交流道才換成箭頭加小時速。
  * 實車測得：Android Auto 只取 ALBUM_ART 這一張，前景和毛玻璃背景用的是同一張圖。
  */
 object ArtRenderer {
@@ -444,12 +445,12 @@ object ArtRenderer {
         val n = NavBus.step; val s = DriveBus.state
         return when {
             n != null && Card.navFirst(s, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) s.speed else null)
-            !DriveBus.running -> speed(null, "按 START", NAVY)
-            !DriveBus.hasFix -> speed(null, "等待 GPS", if (DriveBus.paused) NAVY else BLUE)
-            DriveBus.paused -> speed(s.speed, "提醒已停止", NAVY)
+            !DriveBus.running -> speed(null, NAVY)
+            !DriveBus.hasFix -> speed(null, if (DriveBus.paused) NAVY else BLUE)
+            DriveBus.paused -> speed(s.speed, NAVY)
             s.cam != null || s.section != null -> alert(s)
             s.passed != null -> passed(s)
-            else -> speed(s.speed, "沒有測速", BLUE)
+            else -> speed(s.speed, BLUE)
         }
     }
 
@@ -472,11 +473,10 @@ object ArtRenderer {
 
     private fun small(size: Float, c: Int = Color.WHITE) = paint(c).apply { typeface = BOLD; textSize = size }
 
-    /** 大時速，下面一行寫目前狀態 */
-    private fun speed(v: Int?, note: String, base: Int): Bitmap {
+    /** 只有大時速，放到最大 */
+    private fun speed(v: Int?, base: Int): Bitmap {
         val (b, g) = canvas()
-        tile(g, base, v?.toString() ?: "--", 122f, 296f, 244f)
-        g.centerText(note, C, 268f, fit(small(54f), note, 292f, 54f))
+        tile(g, base, v?.toString() ?: "--", C, 292f, 270f)
         return b
     }
 
@@ -487,15 +487,16 @@ object ArtRenderer {
     /** 接近測速點或區間測速中；超速時整個變紅 */
     private fun alert(s: DriveState): Bitmap {
         val (b, g) = canvas()
-        tile(g, if (s.over) RED else AMBER, "${s.speed}", 94f, 290f, 164f)
+        tile(g, if (s.over) RED else AMBER, "${s.speed}", 98f, 290f, 172f)
         val sec = s.section
         val main = if (s.cam != null) "${s.meters} m" else "均 ${sec!!.avg.toInt()}"
-        val sub = s.cam?.kind?.label ?: "剩 ${"%.1f".format(java.util.Locale.US, sec!!.remaining / 1000)} km"
+        val sub = if (s.cam != null) "" else "剩 ${"%.1f".format(java.util.Locale.US, sec!!.remaining / 1000)} km"
         val lim = s.limit
         if (lim != null) g.limitSign(72f, 244f, 56f, lim)
         val x = if (lim != null) 224f else C
-        g.centerText(main, x, 216f, fit(paint(Color.WHITE).apply { typeface = BLACK }, main, 178f, 58f))
-        g.centerText(sub, x, 274f, fit(small(40f), sub, 178f, 40f))
+        val w = if (lim != null) 180f else 290f
+        g.centerText(main, x, if (sub.isEmpty()) 246f else 216f, fit(paint(Color.WHITE).apply { typeface = BLACK }, main, w, if (sub.isEmpty()) 84f else 58f))
+        if (sub.isNotEmpty()) g.centerText(sub, x, 274f, fit(small(40f), sub, w, 40f))
         return b
     }
 

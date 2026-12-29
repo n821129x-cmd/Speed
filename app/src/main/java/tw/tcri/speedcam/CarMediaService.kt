@@ -120,27 +120,29 @@ object CarSession {
     private const val BLANK = "\u00A0"
 
     /**
-     * 圖片下方的小字。時速、距離、速限在圖上已經很大，這裡不重複，
-     * 只放圖上沒有的資訊；沒有就留白。
+     * 框框下方的文字：第一行是什麼狀況，第二行是地點。
+     * 時速、距離、速限在圖上已經很大，這裡不重複；也不放每秒會變的數字，避免文字一直閃。
      */
-    private fun carTitle(s: DriveState, nav: NavStep?): String = when {
-        nav != null -> nav.place
-        !DriveBus.running || !DriveBus.hasFix || DriveBus.paused -> ""      // 狀態已寫在圖上
-        s.cam != null -> s.cam.name
-        s.passed != null -> s.passed.name
-        s.section != null -> s.section.keepBelow?.takeIf { s.section.over }?.let { "請維持 $it 以下" } ?: s.section.cam.name
-        else -> ""
-    }.ifBlank { BLANK }
+    internal fun carText(s: DriveState, nav: NavStep?): Pair<String, String> = when {
+        nav != null -> nav.place to ""
+        !DriveBus.running -> "按 START 開始" to ""
+        !DriveBus.hasFix -> "等待 GPS 訊號" to ""
+        DriveBus.paused -> "提醒已停止" to ""
+        s.cam != null -> (if (s.over) "超速，請減速" else s.cam.kind.label) to s.cam.name
+        s.passed != null -> s.passed.name to ""                  // 「已通過」寫在圖上
+        s.section != null -> (if (!s.section.over) "區間測速" else s.section.keepBelow?.let { "請維持 $it 以下" } ?: "區間超速，請減速") to s.section.cam.name
+        else -> "沒有測速" to ""
+    }.let { (a, b) -> a.ifBlank { BLANK } to b.ifBlank { BLANK } }
 
     fun publish(ctx: Context) {
         val s = get(ctx)
         val st = DriveBus.state
         val nav = NavBus.step?.takeIf { Card.navFirst(st, it) }
         val active = DriveBus.running && !DriveBus.paused
-        val title = carTitle(st, nav)
+        val (title, place) = carText(st, nav)
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
-        val key = "$title|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
+        val key = "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
                 "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key
@@ -149,8 +151,8 @@ object CarSession {
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, BLANK)
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, BLANK)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, place)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, place)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.card(ctx))
                 .build()
         )

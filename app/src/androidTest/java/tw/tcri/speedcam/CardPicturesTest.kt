@@ -16,9 +16,14 @@ class CardPicturesTest {
 
     @Test fun saveCards() = ins.runOnMainSync {
         val dir = File(ctx.filesDir, "cards").apply { mkdirs() }
-        fun save(name: String) = File(dir, "$name.png").outputStream().use { ArtRenderer.card(ctx).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        fun save(name: String): Pair<String, String> {
+            File(dir, "$name.png").outputStream().use { ArtRenderer.card(ctx).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val t = CarSession.carText(DriveBus.state, NavBus.step?.takeIf { Card.navFirst(DriveBus.state, it) })
+            android.util.Log.i("SpeedCam", "卡片文字 $name｜${t.first}｜${t.second}")
+            return t
+        }
         fun nav(d: String, t: String) = NavBus.set(ctx, NavParser.parse(d, t), null)
-        val cam = Cam("x", Kind.FIXED, "測試", 0.0, 0.0, 110, null)
+        val cam = Cam("x", Kind.FIXED, "國道一號南向306.1公里", 0.0, 0.0, 110, null)
         val voice = Prefs.navVoice(ctx); Prefs.setNavVoice(ctx, false)
 
         save("0-未開始")
@@ -38,9 +43,13 @@ class CardPicturesTest {
         DriveBus.state = DriveState(122, cam, 300, 500, true, 110); save("7-超速")
 
         DriveBus.state = DriveState(speed = 96, passed = cam); save("8-已通過")
-        DriveBus.state = DriveState(speed = 98); save("9-時速")
+        DriveBus.state = DriveState(speed = 98)
+        assertEquals("沒有測速", save("9-時速").first)
+        val sec = cam.copy(kind = Kind.SECTION, name = "台61線 南向", limit = 90, lengthM = 8300)
+        DriveBus.state = DriveState(86, null, 0, 1, true, 90, SectionState(sec, 94.0, 5100.0, 8300.0, 84)); save("A-區間超速")
+        DriveBus.state = DriveState(86, null, 0, 1, false, 90, SectionState(sec, 85.0, 5100.0, 8300.0, 90)); save("B-區間")
         DriveBus.running = false; DriveBus.hasFix = false; DriveBus.state = DriveState()
         Prefs.setNavVoice(ctx, voice); CarSession.publish(ctx)
-        assertEquals(10, dir.listFiles()!!.size)
+        assertEquals(12, dir.listFiles()!!.size)
     }
 }

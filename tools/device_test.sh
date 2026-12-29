@@ -137,7 +137,7 @@ adb shell am force-stop $P; adb logcat -c
 feed -26 90 & F=$!
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | grep -vE "^\s+at (org\.junit|java|android|androidx)" | cut -c1-300 | tee -a $LOG
 kill $F 2>/dev/null
-adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停).*" | tee -a $LOG
+adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|卡片文字).*" | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done
-convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 5x2 -geometry +4+4 -background '#111' $O/15-car-cards.png
+convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 4x3 -geometry +4+4 -background '#111' $O/15-car-cards.png
 exit 0
