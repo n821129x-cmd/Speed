@@ -3,7 +3,7 @@ package tw.tcri.speedcam
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.assertEquals
+import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -26,8 +26,11 @@ class CardPicturesTest {
         nav("4.6 公里", "靠右下交流道 324 號出口 大灣 / 臺南")
         DriveBus.paused = true; save("1-暫停"); DriveBus.paused = false
         save("2-導航中")
-        nav("6 公里", "左轉走中正路"); save("3-導航中轉彎")
+        assertFalse("4.6 公里還早，只顯示時速", Card.navFirst(DriveBus.state, NavBus.step))
+        nav("200 公尺", "左轉走中正路"); save("3-一般轉彎")
+        assertFalse("一般轉彎不佔用卡片", Card.navFirst(DriveBus.state, NavBus.step))
         nav("800 公尺", "靠右下交流道 324 號出口 大灣 / 臺南"); save("4-交流道800")
+        assertTrue(Card.navFirst(DriveBus.state, NavBus.step))
         nav("250 公尺", "靠左行駛"); save("5-岔路250")
         NavBus.set(ctx, null, null)
         DriveBus.state = DriveState(98, cam, 400, 500, false, 110); save("6-測速點")

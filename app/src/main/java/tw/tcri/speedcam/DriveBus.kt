@@ -19,16 +19,17 @@ object DriveBus {
 
 /** 小卡片現在該顯示哪一種內容 */
 object Card {
-    /** 超速 > 300 公尺內的交流道 > 測速點 > 2 公里內的交流道、500 公尺內的轉彎 > 時速 */
+    /** 交流道、匝道、岔路在這個距離內，才取代時速 */
+    const val NAV_FROM_M = 2000
+
+    /** 超速 > 300 公尺內的交流道 > 測速點 > 2 公里內的交流道 > 時速。一般轉彎不佔用卡片 */
     fun navFirst(s: DriveState, n: NavStep?): Boolean {
-        if (n == null || DriveBus.paused) return false
-        if (!DriveBus.running) return true
-        if (s.over) return false
+        if (n == null || DriveBus.paused || s.over || !n.important) return false
         val d = n.meters ?: return false
-        if (n.important && d <= 300) return true
-        if (s.cam != null) return n.important && d <= 1000 && d < s.meters
-        if (s.section != null) return n.important && d <= 1000
-        return if (n.important) d <= 2000 else n.action == NavStep.Action.TURN && d <= 500
+        if (d <= 300) return true
+        if (s.cam != null) return d <= 1000 && d < s.meters
+        if (s.section != null) return d <= 1000
+        return d <= NAV_FROM_M
     }
 }
 

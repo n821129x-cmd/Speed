@@ -130,7 +130,7 @@ object CarSession {
         s.cam != null -> s.cam.name
         s.passed != null -> s.passed.name
         s.section != null -> s.section.keepBelow?.takeIf { s.section.over }?.let { "請維持 $it 以下" } ?: s.section.cam.name
-        else -> NavBus.step?.place.orEmpty()
+        else -> ""
     }.ifBlank { BLANK }
 
     fun publish(ctx: Context) {

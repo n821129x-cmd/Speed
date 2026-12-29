@@ -393,13 +393,12 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
 }
 
 /**
- * 車機小卡片的圖。畫成圓形，角落透明。
+ * 車機小卡片的圖（方形滿版）。平常只有大時速；快到交流道才換成箭頭加小時速。
  * Android Auto 會把同一張圖模糊後當背景，所以數字周圍刻意壓暗，
  * 讓「白字＋暗圈」模糊後剛好等於底色，背景就只剩毛玻璃，不會透出數字。
  */
 object ArtRenderer {
     private const val N = 320
-    private const val RAD = 158f
     private const val C = N / 2f
 
     private const val GRAY = 0xFF7A808C.toInt()
@@ -414,10 +413,10 @@ object ArtRenderer {
         val n = NavBus.step; val s = DriveBus.state
         return when {
             n != null && Card.navFirst(s, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) s.speed else null)
-            !DriveBus.running -> speed(null, null)
+            !DriveBus.running -> speed(null)
             s.cam != null || s.section != null -> alert(s, DriveBus.hasFix)
             s.passed != null -> passed(s)
-            else -> speed(if (DriveBus.hasFix) s.speed else null, n.takeIf { !DriveBus.paused })
+            else -> speed(if (DriveBus.hasFix) s.speed else null)
         }
     }
 
@@ -438,8 +437,8 @@ object ArtRenderer {
         return p
     }
 
-    /** 圓底＋大數字。數字附近依筆畫密度壓暗，見類別說明 */
-    private fun disc(g: Canvas, base: Int, t: String, cy: Float, w: Float, from: Float) {
+    /** 底色＋大數字。數字附近依筆畫密度壓暗，見類別說明 */
+    private fun tile(g: Canvas, base: Int, t: String, cy: Float, w: Float, from: Float) {
         val p = fit(paint(Color.WHITE).apply { typeface = BLACK }, t, w, from)
         val m = N / 4
         val mask = Bitmap.createBitmap(m, m, Bitmap.Config.ARGB_8888)
@@ -457,7 +456,7 @@ object ArtRenderer {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         fill.shader = android.graphics.BitmapShader(mask, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             .apply { setLocalMatrix(android.graphics.Matrix().apply { setScale(4f, 4f) }) }
-        g.drawCircle(C, C, RAD, fill)
+        g.drawRect(0f, 0f, N.toFloat(), N.toFloat(), fill)
         g.centerText(t, C, cy, p)
     }
 
@@ -472,24 +471,11 @@ object ArtRenderer {
 
     private fun small(size: Float, c: Int = Color.WHITE) = paint(c).apply { typeface = BOLD; textSize = size }
 
-    /** 只有時速；導航中則在下半部放下一步的箭頭 */
-    private fun speed(v: Int?, next: NavStep?): Bitmap {
-        val (b, g) = canvas(); val t = v?.toString() ?: "--"
-        if (next == null) {
-            disc(g, GRAY, t, 146f, 252f, 210f)
-            g.centerText("km/h", C, 256f, small(34f))
-            return b
-        }
-        disc(g, GRAY, t, 100f, 214f, 132f)
-        g.save()
-        g.clipPath(Path().apply { addCircle(C, C, RAD, Path.Direction.CW) })
-        g.drawRect(0f, 176f, N.toFloat(), N.toFloat(), paint(if (next.important) ROAD_GREEN else 0xFF33353B.toInt()))
-        g.restore()
-        g.save(); g.translate(44f, 184f); arrow(g, 96f, next, NavBus.icon, Color.WHITE); g.restore()
-        g.centerText(km(next), 214f, 211f, fit(paint(Color.WHITE).apply { typeface = BLACK }, km(next), 136f, 46f))
-        // 箭頭已經畫出左右，這裡只寫動作，字才夠大
-        val i = next.action.label.ifEmpty { next.instruction }.take(6)
-        g.centerText(i, 204f, 256f, fit(small(34f), i, 126f, 34f))
+    /** 只有時速，數字放到最大 */
+    private fun speed(v: Int?): Bitmap {
+        val (b, g) = canvas()
+        tile(g, GRAY, v?.toString() ?: "--", 140f, 296f, 250f)
+        g.centerText("km/h", C, 278f, small(36f))
         return b
     }
 
@@ -500,25 +486,25 @@ object ArtRenderer {
     /** 接近測速點或區間測速中；超速時整個變紅 */
     private fun alert(s: DriveState, fix: Boolean): Bitmap {
         val (b, g) = canvas()
-        disc(g, if (s.over) RED else AMBER, if (fix) "${s.speed}" else "--", 102f, 210f, 140f)
+        tile(g, if (s.over) RED else AMBER, if (fix) "${s.speed}" else "--", 94f, 290f, 164f)
         val sec = s.section
         val main = if (s.cam != null) "${s.meters} m" else "均 ${sec!!.avg.toInt()}"
         val sub = s.cam?.kind?.label ?: "剩 ${"%.1f".format(java.util.Locale.US, sec!!.remaining / 1000)} km"
         val lim = s.limit
-        if (lim != null) g.limitSign(92f, 216f, 44f, lim)
-        val x = if (lim != null) 212f else C
-        g.centerText(main, x, 200f, fit(paint(Color.WHITE).apply { typeface = BLACK }, main, 144f, 48f))
-        g.centerText(sub, x - if (lim != null) 8f else 0f, 250f, fit(small(32f), sub, 122f, 32f))
+        if (lim != null) g.limitSign(72f, 244f, 56f, lim)
+        val x = if (lim != null) 224f else C
+        g.centerText(main, x, 216f, fit(paint(Color.WHITE).apply { typeface = BLACK }, main, 178f, 58f))
+        g.centerText(sub, x, 274f, fit(small(40f), sub, 178f, 40f))
         return b
     }
 
     /** 剛通過測速點 */
     private fun passed(s: DriveState): Bitmap {
         val (b, g) = canvas()
-        disc(g, GREEN, "${s.speed}", 112f, 220f, 156f)
-        val st = paint(Color.WHITE, Paint.Style.STROKE).apply { strokeWidth = 11f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-        g.drawPath(Path().apply { moveTo(68f, 226f); lineTo(82f, 241f); lineTo(108f, 210f) }, st)
-        g.centerText("已通過", 184f, 227f, small(44f))
+        tile(g, GREEN, "${s.speed}", 108f, 290f, 190f)
+        val st = paint(Color.WHITE, Paint.Style.STROKE).apply { strokeWidth = 14f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        g.drawPath(Path().apply { moveTo(46f, 254f); lineTo(66f, 275f); lineTo(100f, 234f) }, st)
+        g.centerText("已通過", 204f, 255f, small(58f))
         return b
     }
 
@@ -526,13 +512,13 @@ object ArtRenderer {
     fun nav(n: NavStep, icon: Bitmap?, speed: Int?): Bitmap {
         val (b, g) = canvas()
         val near = n.important && (n.meters ?: Int.MAX_VALUE) <= 300
-        g.drawCircle(C, C, RAD, paint(if (near) NEAR else if (n.important) ROAD_GREEN else 0xFF33353B.toInt()))
+        g.drawColor(if (near) NEAR else if (n.important) ROAD_GREEN else 0xFF33353B.toInt())
         val fg = if (near) 0xFF1A1413.toInt() else Color.WHITE
-        g.save(); g.translate(C - 70f, 14f); arrow(g, 140f, n, icon, fg); g.restore()
-        g.centerText(km(n), C, 186f, fit(paint(fg).apply { typeface = BLACK }, km(n), 230f, 58f))
+        g.save(); g.translate(C - 84f, 4f); arrow(g, 168f, n, icon, fg); g.restore()
+        g.centerText(km(n), C, 204f, fit(paint(fg).apply { typeface = BLACK }, km(n), 290f, 62f))
         val t = n.instruction.take(8)
-        g.centerText(t, C, 236f, fit(small(38f, fg), t, 240f, 38f))
-        speed?.let { g.centerText("$it km/h", C, 277f, small(26f, fg)) }
+        g.centerText(t, C, 256f, fit(small(44f, fg), t, 300f, 44f))
+        speed?.let { g.centerText("$it km/h", C, 298f, small(30f, fg)) }
         return b
     }
 
