@@ -124,9 +124,7 @@ object CarSession {
      */
     private fun carTitle(s: DriveState, nav: NavStep?): String = when {
         nav != null -> nav.place
-        !DriveBus.running -> "按 START 開始"
-        !DriveBus.hasFix -> "等待 GPS 訊號"
-        DriveBus.paused -> "提醒已停止"
+        !DriveBus.running || !DriveBus.hasFix || DriveBus.paused -> ""      // 狀態已寫在圖上
         s.cam != null -> s.cam.name
         s.passed != null -> s.passed.name
         s.section != null -> s.section.keepBelow?.takeIf { s.section.over }?.let { "請維持 $it 以下" } ?: s.section.cam.name
@@ -142,7 +140,7 @@ object CarSession {
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
         val key = "$title|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
-                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${Prefs.carBackground(ctx)}|${NavBus.icon?.generationId}"
+                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key
 
@@ -152,13 +150,7 @@ object CarSession {
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, BLANK)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, BLANK)
-                .apply {
-                    if (Prefs.carBackground(ctx) == 0) putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.card(ctx))
-                    else {      // 試驗：小圖放時速，大圖（可能被拿去當背景）只給底色
-                        putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, ArtRenderer.card(ctx))
-                        putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.plain())
-                    }
-                }
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.card(ctx))
                 .build()
         )
         s.setPlaybackState(

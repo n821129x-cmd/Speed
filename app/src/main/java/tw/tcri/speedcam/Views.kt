@@ -393,15 +393,16 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
 }
 
 /**
- * 車機小卡片的圖（方形滿版）。平常只有大時速；快到交流道才換成箭頭加小時速。
- * Android Auto 會把同一張圖模糊後當背景，所以數字周圍刻意壓暗，
- * 讓「白字＋暗圈」模糊後剛好等於底色，背景就只剩毛玻璃，不會透出數字。
+ * 車機小卡片的圖（方形滿版、純色底、白字無陰影）。
+ * 平常是藍底大時速，下面一行寫目前狀態；快到交流道才換成箭頭加小時速。
+ * 實車測得：Android Auto 只取 ALBUM_ART 這一張，前景和毛玻璃背景用的是同一張圖。
  */
 object ArtRenderer {
     private const val N = 320
     private const val C = N / 2f
 
-    private const val GRAY = 0xFF7A808C.toInt()
+    private const val BLUE = 0xFF1E63D6.toInt()
+    private const val NAVY = 0xFF22385F.toInt()      // 沒在提醒時用較暗的藍，和「沒有測速」分得開
     private const val AMBER = 0xFFC4581C.toInt()
     private const val RED = 0xFFC22046.toInt()
     private const val GREEN = 0xFF2E8B57.toInt()
@@ -413,17 +414,13 @@ object ArtRenderer {
         val n = NavBus.step; val s = DriveBus.state
         return when {
             n != null && Card.navFirst(s, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) s.speed else null)
-            !DriveBus.running -> speed(null)
-            s.cam != null || s.section != null -> alert(s, DriveBus.hasFix)
+            !DriveBus.running -> speed(null, "按 START", NAVY)
+            !DriveBus.hasFix -> speed(null, "等待 GPS", if (DriveBus.paused) NAVY else BLUE)
+            DriveBus.paused -> speed(s.speed, "提醒已停止", NAVY)
+            s.cam != null || s.section != null -> alert(s)
             s.passed != null -> passed(s)
-            else -> speed(if (DriveBus.hasFix) s.speed else null)
+            else -> speed(s.speed, "沒有測速", BLUE)
         }
-    }
-
-    /** 乾淨背景用：只有底色 */
-    fun plain(): Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also {
-        val s = DriveBus.state
-        it.eraseColor(if (s.over) RED else if (s.cam != null || s.section != null) AMBER else if (s.passed != null) GREEN else 0xFF2A2D33.toInt())
     }
 
     private fun canvas(): Pair<Bitmap, Canvas> {
@@ -437,45 +434,19 @@ object ArtRenderer {
         return p
     }
 
-    /** 底色＋大數字。數字附近依筆畫密度壓暗，見類別說明 */
+    /** 純色底＋大數字 */
     private fun tile(g: Canvas, base: Int, t: String, cy: Float, w: Float, from: Float) {
-        val p = fit(paint(Color.WHITE).apply { typeface = BLACK }, t, w, from)
-        val m = N / 4
-        val mask = Bitmap.createBitmap(m, m, Bitmap.Config.ARGB_8888)
-        Canvas(mask).apply { scale(0.25f, 0.25f); centerText(t, C, cy, p) }
-        val px = IntArray(m * m); mask.getPixels(px, 0, m, 0, 0, m, m)
-        var lo = FloatArray(m * m) { (px[it] ushr 24) / 255f }
-        repeat(3) { lo = blur(lo, m, 6) }
-        val br = Color.red(base); val bg = Color.green(base); val bb = Color.blue(base)
-        for (i in px.indices) {
-            val k = lo[i] / max(0.25f, 1 - lo[i])
-            fun d(v: Int) = (v - (255 - v) * k).toInt().coerceIn(0, 255)
-            px[i] = Color.rgb(d(br), d(bg), d(bb))
-        }
-        mask.setPixels(px, 0, m, 0, 0, m, m)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        fill.shader = android.graphics.BitmapShader(mask, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            .apply { setLocalMatrix(android.graphics.Matrix().apply { setScale(4f, 4f) }) }
-        g.drawRect(0f, 0f, N.toFloat(), N.toFloat(), fill)
-        g.centerText(t, C, cy, p)
-    }
-
-    private fun blur(a: FloatArray, m: Int, r: Int): FloatArray {
-        val h = FloatArray(a.size); val out = FloatArray(a.size); val w = 2f * r + 1
-        for (y in 0 until m) { var s = 0f
-            for (x in -r until m) { if (x + r < m) s += a[y * m + x + r]; if (x - r - 1 >= 0) s -= a[y * m + x - r - 1]; if (x >= 0) h[y * m + x] = s / w } }
-        for (x in 0 until m) { var s = 0f
-            for (y in -r until m) { if (y + r < m) s += h[(y + r) * m + x]; if (y - r - 1 >= 0) s -= h[(y - r - 1) * m + x]; if (y >= 0) out[y * m + x] = s / w } }
-        return out
+        g.drawColor(base)
+        g.centerText(t, C, cy, fit(paint(Color.WHITE).apply { typeface = BLACK }, t, w, from))
     }
 
     private fun small(size: Float, c: Int = Color.WHITE) = paint(c).apply { typeface = BOLD; textSize = size }
 
-    /** 只有時速，數字放到最大 */
-    private fun speed(v: Int?): Bitmap {
+    /** 大時速，下面一行寫目前狀態 */
+    private fun speed(v: Int?, note: String, base: Int): Bitmap {
         val (b, g) = canvas()
-        tile(g, GRAY, v?.toString() ?: "--", 140f, 296f, 250f)
-        g.centerText("km/h", C, 278f, small(36f))
+        tile(g, base, v?.toString() ?: "--", 122f, 296f, 244f)
+        g.centerText(note, C, 268f, fit(small(54f), note, 292f, 54f))
         return b
     }
 
@@ -484,9 +455,9 @@ object ArtRenderer {
     } ?: ""
 
     /** 接近測速點或區間測速中；超速時整個變紅 */
-    private fun alert(s: DriveState, fix: Boolean): Bitmap {
+    private fun alert(s: DriveState): Bitmap {
         val (b, g) = canvas()
-        tile(g, if (s.over) RED else AMBER, if (fix) "${s.speed}" else "--", 94f, 290f, 164f)
+        tile(g, if (s.over) RED else AMBER, "${s.speed}", 94f, 290f, 164f)
         val sec = s.section
         val main = if (s.cam != null) "${s.meters} m" else "均 ${sec!!.avg.toInt()}"
         val sub = s.cam?.kind?.label ?: "剩 ${"%.1f".format(java.util.Locale.US, sec!!.remaining / 1000)} km"

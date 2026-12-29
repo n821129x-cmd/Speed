@@ -125,9 +125,6 @@ object Prefs {
     fun setVibrate(c: Context, v: Boolean) = put(c, "vibrate", v)
     fun bay(c: Context) = sp(c).getBoolean("bay", true)
     fun setBay(c: Context, v: Boolean) = put(c, "bay", v)
-    /** 0 = 標準；1 = 乾淨背景（試驗） */
-    fun carBackground(c: Context) = sp(c).getInt("carBg", 0)
-    fun setCarBackground(c: Context, v: Int) = put(c, "carBg", v)
     /** 車機上次是播放（提醒開）還是暫停（只顯示時速） */
     fun carAlerts(c: Context) = sp(c).getBoolean("carAlerts", false)
     fun setCarAlerts(c: Context, v: Boolean) = put(c, "carAlerts", v)

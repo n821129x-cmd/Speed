@@ -27,7 +27,8 @@ class CardPicturesTest {
         DriveBus.paused = true; save("1-暫停"); DriveBus.paused = false
         save("2-導航中")
         assertFalse("4.6 公里還早，只顯示時速", Card.navFirst(DriveBus.state, NavBus.step))
-        nav("200 公尺", "左轉走中正路"); save("3-一般轉彎")
+        nav("200 公尺", "左轉走中正路")
+        DriveBus.hasFix = false; save("3-等待GPS"); DriveBus.hasFix = true
         assertFalse("一般轉彎不佔用卡片", Card.navFirst(DriveBus.state, NavBus.step))
         nav("800 公尺", "靠右下交流道 324 號出口 大灣 / 臺南"); save("4-交流道800")
         assertTrue(Card.navFirst(DriveBus.state, NavBus.step))

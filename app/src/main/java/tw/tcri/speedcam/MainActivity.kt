@@ -55,7 +55,6 @@ class MainActivity : AppCompatActivity() {
         v<TabsView>(R.id.segSound).setup(listOf("語音", "嗶聲", "靜音"), Prefs.sound(this)) { Prefs.setSound(this, it); showNotes(); CarSession.publish(this) }
         v<TabsView>(R.id.segPicture).setup(listOf("大圖", "小圖", "只有文字"), Prefs.picture(this)) { Prefs.setPicture(this, it); showNotes(); render() }
         v<TabsView>(R.id.segLevel).setup(AlertEngine.Level.values().map { it.label }, Prefs.level(this).ordinal) { Prefs.setLevel(this, it); CarSession.publish(this) }
-        v<TabsView>(R.id.segCarBg).setup(listOf("標準", "乾淨（試驗）"), Prefs.carBackground(this)) { Prefs.setCarBackground(this, it); CarSession.publish(this) }
         bindSwitch(R.id.rowVibrate, R.id.swVibrate, Prefs.vibrate(this)) { Prefs.setVibrate(this, it) }
         bindSwitch(R.id.rowNavVoice, R.id.swNavVoice, Prefs.navVoice(this)) { Prefs.setNavVoice(this, it) }
         v<View>(R.id.rowVoice).setOnClickListener { pickVoice() }
