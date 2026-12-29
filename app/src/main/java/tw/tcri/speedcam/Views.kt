@@ -399,7 +399,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
  */
 object ArtRenderer {
     private const val N = 320
-    private const val R = 158f
+    private const val RAD = 158f
     private const val C = N / 2f
 
     private const val GRAY = 0xFF7A808C.toInt()
@@ -457,7 +457,7 @@ object ArtRenderer {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         fill.shader = android.graphics.BitmapShader(mask, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             .apply { setLocalMatrix(android.graphics.Matrix().apply { setScale(4f, 4f) }) }
-        g.drawCircle(C, C, R, fill)
+        g.drawCircle(C, C, RAD, fill)
         g.centerText(t, C, cy, p)
     }
 
@@ -482,7 +482,7 @@ object ArtRenderer {
         }
         disc(g, GRAY, t, 100f, 214f, 132f)
         g.save()
-        g.clipPath(Path().apply { addCircle(C, C, R, Path.Direction.CW) })
+        g.clipPath(Path().apply { addCircle(C, C, RAD, Path.Direction.CW) })
         g.drawRect(0f, 176f, N.toFloat(), N.toFloat(), paint(if (next.important) ROAD_GREEN else 0xFF33353B.toInt()))
         g.restore()
         g.save(); g.translate(44f, 184f); arrow(g, 96f, next, NavBus.icon, Color.WHITE); g.restore()
@@ -525,7 +525,7 @@ object ArtRenderer {
     fun nav(n: NavStep, icon: Bitmap?, speed: Int?): Bitmap {
         val (b, g) = canvas()
         val near = n.important && (n.meters ?: Int.MAX_VALUE) <= 300
-        g.drawCircle(C, C, R, paint(if (near) NEAR else if (n.important) ROAD_GREEN else 0xFF33353B.toInt()))
+        g.drawCircle(C, C, RAD, paint(if (near) NEAR else if (n.important) ROAD_GREEN else 0xFF33353B.toInt()))
         val fg = if (near) 0xFF1A1413.toInt() else Color.WHITE
         g.save(); g.translate(C - 70f, 14f); arrow(g, 140f, n, icon, fg); g.restore()
         g.centerText(km(n), C, 186f, fit(paint(fg).apply { typeface = BLACK }, km(n), 230f, 58f))
