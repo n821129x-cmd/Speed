@@ -9,7 +9,7 @@ on:
         description: 更新範圍（平時選 police 即可）
         type: choice
         default: police
-        options: [ police, express, all ]
+        options: [ police, links, express, all ]
 
 permissions:
   contents: write

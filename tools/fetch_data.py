@@ -2,6 +2,7 @@
 """
 下載官方原始資料到 data/raw/。
   python3 tools/fetch_data.py         只抓警政署測速點（每週排程用）
+  python3 tools/fetch_data.py --links 匝道目的地與出口編號
   python3 tools/fetch_data.py --all   連同省道里程與 OpenStreetMap 一起更新
 單一來源失敗時保留舊檔；警政署抓不到則以失敗結束。
 """
@@ -28,6 +29,11 @@ node["highway"="milestone"](area.tw);out;
 way["tunnel"]["highway"]["name"~"自強隧道|辛亥隧道|瑪陵|東澳隧道|觀音隧道|谷風隧道|中仁隧道|仁水隧道|草埔"](area.tw);out geom;"""
 Q_MOTORWAY = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
 way["highway"="motorway"](area.tw);out geom;"""
+
+# 匝道「通往哪裡」與出口編號（前方道路圖用）
+Q_LINKS = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
+(way["highway"~"^(motorway_link|trunk_link)$"](area.tw);
+ node["highway"="motorway_junction"](area.tw););out tags geom;"""
 
 
 def get(url, data=None, tries=3, relaxed=False, timeout=120):
@@ -69,6 +75,8 @@ if __name__ == "__main__":
         sys.exit("警政署資料下載失敗，保留原資料")
     if "--express" in sys.argv:
         sys.exit(0 if save("osm_express.json", overpass(Q_EXPRESS), 100_000) else "快速公路線形下載失敗")
+    if "--links" in sys.argv:
+        sys.exit(0 if save("osm_links.json", overpass(Q_LINKS), 100_000) else "匝道資料下載失敗")
     if "--all" not in sys.argv:
         sys.exit(0)
     save("thb_7040.csv", get(THB, relaxed=True), 100_000)
@@ -77,3 +85,4 @@ if __name__ == "__main__":
     save("osm_express.json", overpass(Q_EXPRESS), 100_000)
     save("osm_misc.json", overpass(Q_MISC), 300)
     save("osm_motorway.json", overpass(Q_MOTORWAY), 10_000)
+    save("osm_links.json", overpass(Q_LINKS), 100_000)
