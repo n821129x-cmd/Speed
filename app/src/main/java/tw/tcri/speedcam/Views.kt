@@ -484,9 +484,13 @@ object ArtRenderer {
         val t = if (fix) "${s.speed}" else "--"
         val p = paint(Color.WHITE).apply { typeface = BLACK; textSize = if (t.length > 2) 150f else 190f }
         val lim = s.limit
-        g.centerText(t, n / 2, if (alerting) 112f else 140f, p)
+        if (!alerting) {        // 只有時速：數字放到最大
+            p.textSize = 240f
+            while (p.measureText(t) > n - 22f) p.textSize -= 4
+        }
+        g.centerText(t, n / 2, if (alerting) 112f else 142f, p)
         val u = paint(0xE6FFFFFF.toInt()).apply { typeface = BOLD; textSize = 34f }
-        if (!alerting) { g.centerText("km/h", n / 2, 250f, u); return b }
+        if (!alerting) { g.centerText("km/h", n / 2, 276f, u); return b }
         val sec = s.section
         val main = if (s.cam != null) (if (s.meters >= 1000) "1 km+" else "${s.meters} m") else "均 ${sec!!.avg.toInt()}"
         val sub = s.cam?.kind?.label ?: "剩 ${"%.1f".format(java.util.Locale.US, sec!!.remaining / 1000)} km"

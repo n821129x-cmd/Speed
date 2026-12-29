@@ -56,7 +56,7 @@ class CarCardTest {
         val c = MediaController(ctx, b.sessionToken)
         c.transportControls.playFromMediaId(items.single().mediaId, null)
         until("播放") { c.playbackState?.state == PlaybackState.STATE_PLAYING && DriveBus.running }
-        assertTrue(c.metadata!!.getString(MediaMetadata.METADATA_KEY_TITLE).endsWith("km/h"))
+        assertFalse("小字不可重複時速", c.metadata!!.getString(MediaMetadata.METADATA_KEY_TITLE).contains("km/h"))
         assertNotNull(c.metadata!!.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART))
 
         val before = Prefs.level(ctx)
@@ -69,13 +69,13 @@ class CarCardTest {
         assertEquals("STOP", c.playbackState!!.customActions.first().name)
         c.transportControls.stop()
         until("停止後仍在跑時速") { c.playbackState?.state == PlaybackState.STATE_PAUSED && DriveBus.running && DriveBus.paused }
-        assertTrue(c.metadata!!.getString(MediaMetadata.METADATA_KEY_TITLE).endsWith("km/h"))
         // 有餵 GPS 時：暫停中時速要持續更新，而且完全不提醒
         val said = Announcer.get(ctx).played
         val seen = HashSet<Int>()
         val end = System.currentTimeMillis() + 15_000
         while (System.currentTimeMillis() < end) {
-            Regex("(\\d+) km/h").find(c.metadata!!.getString(MediaMetadata.METADATA_KEY_TITLE))?.let { seen.add(it.groupValues[1].toInt()) }
+            if (DriveBus.hasFix) seen.add(DriveBus.state.speed)
+            assertEquals(PlaybackState.STATE_PAUSED, c.playbackState!!.state)
             Thread.sleep(200)
         }
         android.util.Log.i("SpeedCam", "暫停中顯示的時速：$seen，提醒次數：${Announcer.get(ctx).played - said}")

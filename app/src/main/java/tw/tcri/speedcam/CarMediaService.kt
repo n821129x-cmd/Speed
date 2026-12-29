@@ -115,25 +115,33 @@ object CarSession {
     private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_STOP or
             PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
 
+    /** 不換行空白：真的留空時，車機會改顯示「未知」之類的字 */
+    private const val BLANK = "\u00A0"
+
+    /**
+     * 圖片下方的小字。時速、距離、速限在圖上已經很大，這裡不重複，
+     * 只放圖上沒有的資訊；沒有就留白。
+     */
+    private fun carTitle(s: DriveState, nav: NavStep?): String = when {
+        nav != null -> nav.place
+        !DriveBus.running -> "按 START 開始"
+        !DriveBus.hasFix -> "等待 GPS 訊號"
+        DriveBus.paused -> "提醒已停止"
+        s.cam != null -> s.cam.name
+        s.section != null -> s.section.keepBelow?.takeIf { s.section.over }?.let { "請維持 $it 以下" } ?: s.section.cam.name
+        else -> NavBus.step?.place.orEmpty()
+    }.ifBlank { BLANK }
+
     fun publish(ctx: Context) {
         val s = get(ctx)
         val st = DriveBus.state
         val nav = NavBus.step?.takeIf { Card.navFirst(st, it) }
         val active = DriveBus.running && !DriveBus.paused
-        val speed = if (DriveBus.hasFix) "${st.speed} km/h" else "-- km/h"
-        val title = when {
-            nav != null -> Texts.navTitle(nav)
-            DriveBus.running -> speed
-            else -> "測速提醒"
-        }
-        val line = when {
-            nav != null -> listOf(nav.place, if (DriveBus.running) speed else "").filter { it.isNotEmpty() }.joinToString("・")
-            DriveBus.running -> Texts.line(st, DriveBus.hasFix)
-            else -> "按 START 開始"
-        }
+        val title = carTitle(st, nav)
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
-        val key = "$title|$line|${st.over}|$active|${DriveBus.running}|${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
+        val key = "$title|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
+                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key
 
@@ -141,9 +149,8 @@ object CarSession {
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, line)
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, line)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, "測速提醒")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, BLANK)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, BLANK)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.card(ctx))
                 .build()
         )
