@@ -129,6 +129,8 @@ for ov in ignore allow; do
   echo "懸浮權限 $ov：接上前 $a、接上後 $b、拔線 6 秒 $c、拔線 16 秒 $d、最近使用清單剩 $(adb shell dumpsys activity recents | grep -c "Recent #.*$P")" | tee -a $LOG
 done
 
+say "天氣"
+adb logcat -d -s SpeedCam:* | grep -o "天氣.*" | tail -2 | tee -a $LOG
 say "閃退紀錄"
 adb logcat -d -b crash | grep -A12 "$P" | tee -a $LOG
 echo "本 App 閃退次數: $(adb logcat -d -b crash | grep -c "Process: $P")" | tee -a $LOG
@@ -137,7 +139,7 @@ adb shell am force-stop $P; adb logcat -c
 feed -26 90 & F=$!
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | grep -vE "^\s+at (org\.junit|java|android|androidx)" | cut -c1-300 | tee -a $LOG
 kill $F 2>/dev/null
-adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|卡片文字).*" | tee -a $LOG
+adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|卡片文字|天氣).*" | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done
 convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 4x3 -geometry +4+4 -background '#111' $O/15-car-cards.png
 exit 0

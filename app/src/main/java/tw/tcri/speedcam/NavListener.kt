@@ -41,7 +41,7 @@ class NavListener : NotificationListenerService() {
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString()
         NavLog.add(this, title, text, x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
-        val step = NavParser.parse(title, text) ?: return
+        val step = NavParser.parse(title, text, NavBus.wasUp) ?: return
         val icon = try { n.getLargeIcon()?.loadDrawable(this)?.let { d ->
             Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, 160, 160); d.draw(Canvas(it)) }
         } } catch (e: Exception) { null }
@@ -71,9 +71,16 @@ object NavBus {
     var step: NavStep? = null; private set
     var icon: Bitmap? = null; private set
     private val voice = NavAnnouncer()
+    private val road = NavRoad()
+    /** 導航文字推得目前在上面還是平面 */
+    val on get() = road.on
+    /** 上一個不同的步驟還在國道或高架上。通知執行緒會讀 */
+    @Volatile var wasUp = false; private set
 
     fun set(ctx: Context, s: NavStep?, i: Bitmap?) {
         step = s; icon = i
+        road.next(s)
+        if (s == null || s.action == NavStep.Action.TURN) wasUp = false else if (road.up) wasUp = true
         if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused) Announcer.get(ctx).nav(it) }
         DriveBus.notifyChanged()
         CarSession.publish(ctx)

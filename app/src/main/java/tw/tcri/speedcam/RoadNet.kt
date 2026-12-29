@@ -158,12 +158,20 @@ class RoadSense {
             mean = if (mean > 90) dm else mean * 0.75 + dm * 0.25
             // 平地上的國道旁不會有這麼近的平面道路，門檻可低；高架橋下、側車道容易混淆，要開得更快才算
             val need = if (n.freeway && !n.bridge && mean <= 15) 62.0 else 78.0
-            fast = if (f.kmh >= need) fast + dt else max(0.0, fast - dt)
+            fast = if (f.kmh >= need) min(6.0, fast + dt) else max(0.0, fast - dt)
         } else { fast = 0.0; mean = 99.0 }
 
         // 位置：差距小於 GPS 誤差時不採計
         val lead = dg - dm
-        closer = if (dm <= 15 && lead >= 14 && f.kmh >= 30) closer + (if (lead >= 25) dt else dt / 2) else if (lead < 6) max(0.0, closer - dt) else closer
+        val rate = when {
+            dm > 15 || f.kmh < 30 -> -1.0
+            lead >= 25 -> 1.0
+            lead >= 18 -> 0.5
+            lead >= 12 && f.kmh >= 58 -> 0.25
+            lead >= 5 -> 0.0
+            else -> -1.0
+        }
+        closer = (closer + rate * dt).coerceIn(0.0, 8.0)
         lower = if (dg <= 12 && lead <= -14) lower + dt else 0.0
 
         // 匝道：要明顯比旁邊的平面道路和主線都近
@@ -180,8 +188,8 @@ class RoadSense {
             navDown >= 3 && (dg <= 30 || dm > 30) -> { on = On.GROUND; fast = 0.0; closer = 0.0 }
             down >= 60 -> { if (on == On.EXPRESS) on = On.UNKNOWN; fast = 0.0; closer = 0.0; upAt = 0 }
             upAt != 0L && f.timeMs - upAt <= 15_000 && dm <= 15 -> { on = On.EXPRESS; upAt = 0 }
-            fast >= 5 || closer >= 8 -> on = On.EXPRESS
             lower >= 5 || far >= 5 -> { on = On.GROUND; closer = 0.0 }
+            fast >= 5 || closer >= 8 -> on = On.EXPRESS
         }
     }
 }

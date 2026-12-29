@@ -60,4 +60,42 @@ class NavParserTest {
         val b = NavAnnouncer()
         assertEquals(listOf(700, 300), listOf(700, 650, 300).filter { b.next(s(it)) != null })
     }
+
+    /** 2026-12-29 實際錄到的文字 */
+    @Test fun recordedRampTexts() {
+        fun p(d: String, t: String, up: Boolean = false) = NavParser.parse(d, t, up)!!
+        val a = p("900 公尺", "國道1號")
+        assertEquals("上國道1號", a.instruction); assertTrue(a.important)
+        assertEquals("上高架", p("300 公尺", "建國高架道路").instruction)
+        assertEquals("上國道", p("450 公尺", "福爾摩沙高速公路").instruction)
+        assertEquals("接國道1號", p("250 公尺", "國道1號  / 新竹", true).instruction)
+        assertEquals("新竹", p("250 公尺", "國道1號  / 新竹", true).spokenPlace)
+        val e = p("4.9 公里", "18 平鎮系統 號出口 國道1號  / 新竹")
+        assertEquals(NavStep.Action.EXIT, e.action); assertTrue(e.place.startsWith("18 號平鎮系統出口"))
+        assertFalse(p("0 公尺", "國道1號").important)
+        assertFalse(p("8.2 公里", "沿著台66線繼續行駛").important)
+        for (t in listOf("台4線 春日路", "建國北路二段", "民族陸橋", "桃3鄉道 南山路一段")) assertFalse(t, p("800 公尺", t).important)
+        assertEquals("前方 900 公尺，上國道1號".replace("900", "800"), NavAnnouncer().next(p("800 公尺", "國道1號")))
+    }
+
+    /** 重播 2026-12-29 錄到的台66→國1（真實導航文字＋軌跡）：在上面要認得，下來後不能還當作在上面 */
+    @Test fun replayTai66WithRealGuidance() {
+        val net = RoadNet(java.io.File("src/main/assets/express.txt").readText())
+        val dir = "src/test/resources/nav/daxi-tai66"
+        val nav = java.io.File("$dir.nav.txt").readLines().mapNotNull { Regex("(\\d+)-(\\d+) (\\d+):(\\d+):(\\d+) 標題=(.*?)｜內文=(.*?)｜").find(it)?.groupValues }.map { g ->
+            java.time.LocalDateTime.of(2026, g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt()).toEpochSecond(java.time.ZoneOffset.UTC) to NavParser.parse(g[6], g[7]) }
+        val track = java.io.File("$dir.track.txt").readLines().map { l -> l.split(' ').map { it.toDouble() } }
+        assertTrue(nav.size > 20 && track.size > 800)
+        val sense = RoadSense(); val road = NavRoad(); var k = 0; var up = 0; var hit = 0; var flat = 0; var wrong = 0
+        for ((i, p) in track.withIndex()) {
+            while (k < nav.size && nav[k].first <= p[0].toLong()) road.next(nav[k++].second)
+            val q = track[minOf(i + 1, track.size - 1)]; val h = Geo.bearing(p[1], p[2], q[1], q[2])
+            sense.update(Fix(p[0].toLong() * 1000, p[1], p[2], p[3], h), net, road.on)
+            val m = net.near(p[1], p[2], h)?.dist ?: 99.0; val g = net.near(p[1], p[2], h, RoadNet.Kind.GROUND)?.dist ?: 99.0
+            val r = net.near(p[1], p[2], h, RoadNet.Kind.RAMP)?.dist ?: 99.0
+            if (m < 3.5 && m < g) { up++; if (sense.on == RoadSense.On.EXPRESS) hit++ }
+            else if (r > 3.5) { flat++; if (sense.on == RoadSense.On.EXPRESS) wrong++ }
+        }
+        assertTrue("在上面 $hit/$up", hit >= up * 0.97); assertTrue("誤判 $wrong/$flat", wrong <= flat * 0.03)
+    }
 }

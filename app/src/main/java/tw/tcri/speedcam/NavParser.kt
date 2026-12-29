@@ -6,7 +6,9 @@ data class NavStep(
     val action: Action,
     val side: Side?,          // null = 通知沒寫清楚；此時顯示 Google 的箭頭圖，不自行猜測
     val place: String,
-    val raw: String
+    val raw: String,
+    /** 已經在國道或高架上（例如系統交流道轉接），此時說「接」而不是「上」 */
+    val fromUp: Boolean = false
 ) {
     enum class Action(val label: String) {
         EXIT("下交流道"), RAMP("走匝道"), FORK(""), TURN(""), OTHER("")
@@ -21,7 +23,8 @@ data class NavStep(
         get() {
             val s = when (side) { Side.LEFT -> "左"; Side.RIGHT -> "右"; null -> null }
             return when (action) {
-                Action.EXIT, Action.RAMP -> (s?.let { "靠$it " } ?: "") + action.label
+                Action.RAMP -> (s?.let { "靠$it " } ?: "") + (NavParser.upTarget(raw)?.let { (if (fromUp) "接" else "上") + it } ?: action.label)
+                Action.EXIT -> (s?.let { "靠$it " } ?: "") + action.label
                 Action.FORK -> s?.let { "靠$it" } ?: raw
                 Action.TURN -> if (raw.contains("迴轉")) "迴轉" else s?.let { "${it}轉" } ?: raw
                 Action.OTHER -> if (CONTINUE.containsMatchIn(raw)) "繼續直行" else raw
@@ -37,9 +40,10 @@ data class NavStep(
     val spokenPlace: String
         get() {
             val m = NavParser.EXIT_NO.find(place)
+            if (action == Action.RAMP && NavParser.upTarget(raw) != null) return place.split('、').filter { it.isNotEmpty() && NavParser.upTarget(it) == null && !it.matches(Regex("[\\d甲乙]+")) }.take(2).joinToString("，")
             val names = (if (m != null) place.substring(m.range.last + 1) else place)
                 .split('、', '/', '／', '・').map { it.trim() }.filter { it.isNotEmpty() && !it.matches(Regex("[\\d甲乙]+")) }.take(2)
-            return (listOfNotNull(m?.let { "${it.groupValues[1]} 號出口" }) + names).joinToString("，")
+            return (listOfNotNull(m?.let { "${it.groupValues[1]} 號${it.groupValues[2]}出口" }) + names).joinToString("，")
         }
 
     /** 判斷是否同一個路口 */
@@ -61,7 +65,21 @@ object NavParser {
     private val PLACE = Regex("[^\\s，,。・·:：（）()／/]{1,12}?(?:系統)?(?:交流道|服務區|休息站|端)")
     private val TOWARD = Regex("(?:往|朝|走|進入|接)([^，,。]{1,16})")
 
-    internal val EXIT_NO = Regex("(\\d+[A-Za-z]?)\\s*號出口")
+    /** 實際格式有兩種：「324 號出口」「18 平鎮系統 號出口」 */
+    internal val EXIT_NO = Regex("(\\d+[A-Za-z]?)\\s*([^\\d\\s/]{0,8}?)\\s*號出口")
+
+    private val UP_ROAD = Regex("國道\\s*\\d+\\s*號?\\s*甲?|高速公路|高架|快速道路|快速公路|[台臺]\\s*(?:61|62|64|65|66|68|72|74|76|78|82|84|86|88)\\s*[甲乙]?\\s*線")
+    /** 下一步的道路是國道、高架或快速道路時，回傳要怎麼稱呼 */
+    internal fun upTarget(raw: String): String? {
+        val m = UP_ROAD.find(raw.substringBefore('/')) ?: return null
+        return when {
+            m.value.startsWith("國道") -> m.value.replace(" ", "")
+            m.value == "高速公路" -> "國道"
+            m.value == "高架" -> "高架"
+            m.value.startsWith("快速") -> "快速道路"
+            else -> m.value.replace(" ", "").replace('臺', '台')
+        }
+    }
 
     fun distance(text: String): Int? {
         val m = DIST.find(text) ?: return null
@@ -70,7 +88,7 @@ object NavParser {
     }
 
     /** title、text 為通知標題與內文；兩者順序因版本而異 */
-    fun parse(title: String?, text: String?): NavStep? {
+    fun parse(title: String?, text: String?, fromUp: Boolean = false): NavStep? {
         val parts = listOfNotNull(title, text).map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.isEmpty()) return null
         var meters: Int? = null
@@ -92,6 +110,8 @@ object NavParser {
             EXIT.containsMatchIn(raw) -> NavStep.Action.EXIT
             RAMP.containsMatchIn(raw) -> NavStep.Action.RAMP
             FORK.containsMatchIn(raw) -> NavStep.Action.FORK
+            // 只寫路名、沒寫「匝道」：「900 公尺｜國道1號」。0 公尺是導航剛開始時報目前道路，不算
+            NavStep.CONTINUE.find(raw) == null && meters != 0 && upTarget(raw) != null -> NavStep.Action.RAMP
             TURN.containsMatchIn(raw) -> NavStep.Action.TURN
             else -> NavStep.Action.OTHER
         }
@@ -101,12 +121,32 @@ object NavParser {
         // 實際格式：「324 號出口 大灣 / 臺南 / 180」
         val exitNo = EXIT_NO.find(raw)
         val road = NavStep.CONTINUE.find(raw)?.groupValues?.get(1)?.trim().orEmpty()
-        val place = if (exitNo != null) (listOf("${exitNo.groupValues[1]} 號出口 " + raw.substring(exitNo.range.last + 1).trim().trimStart('，', ','))
+        val place = if (exitNo != null) (listOf("${exitNo.groupValues[1]} 號${exitNo.groupValues[2]}出口 " + raw.substring(exitNo.range.last + 1).trim().trimStart('，', ','))
                 .first().split('/').joinToString("、") { it.trim() }).trim()
             else if (action == NavStep.Action.OTHER) road
+            else if (action == NavStep.Action.RAMP && upTarget(raw) != null && !RAMP.containsMatchIn(raw))
+                raw.removePrefix("前往").split('/').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("、")
             else PLACE.find(cleaned)?.value?.replace(Regex("^(靠[左右]|前往|往|朝|走|從|在|於|進入)+"), "")
             ?: TOWARD.find(cleaned)?.groupValues?.get(1)?.trim() ?: ""
-        return NavStep(meters, action, side, place, raw)
+        return NavStep(meters, action, side, place, raw, fromUp)
+    }
+}
+
+/** 由導航的連續步驟推得目前在國道／高架上還是平面。看不出來就回傳 null，不猜 */
+class NavRoad {
+    var on: RoadSense.On? = null; private set
+    val up get() = on == RoadSense.On.EXPRESS
+
+    fun next(s: NavStep?) {
+        val road = s?.let { NavStep.CONTINUE.find(it.raw)?.groupValues?.get(1).orEmpty() }.orEmpty()
+        on = when {
+            s == null -> null
+            // 「N 號出口」「沿著國道1號繼續行駛」只有已經在上面才會出現
+            NavParser.EXIT_NO.containsMatchIn(s.raw) || s.action == NavStep.Action.EXIT -> RoadSense.On.EXPRESS
+            road.isNotEmpty() && NavParser.upTarget(road) != null -> RoadSense.On.EXPRESS
+            s.action == NavStep.Action.TURN -> RoadSense.On.GROUND
+            else -> null
+        }
     }
 }
 
@@ -120,6 +160,7 @@ class NavAnnouncer {
         val d = s.meters
         if (s.key != key || (d != null && last != Int.MAX_VALUE && d > last + 500)) {
             key = s.key; said.clear(); last = Int.MAX_VALUE
+            if (d != null && d < 30) said.addAll(STAGES)      // 重新規劃後已經在路口上，來不及提醒
         }
         if (d == null) return null
         last = d

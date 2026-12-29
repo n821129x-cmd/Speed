@@ -205,6 +205,7 @@ class SpeedService : Service(), LocationListener {
         engine.nearFixed = Prefs.nearDistance(this).takeIf { it > 0 }
         engine.level = Prefs.level(this)
         engine.net = RoadNet.get(this)
+        engine.nav = NavBus.on
         val (state, alerts) = engine.update(
             Fix(now, loc.latitude, loc.longitude, kmh, heading)
         )
