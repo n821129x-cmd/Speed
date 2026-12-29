@@ -102,9 +102,6 @@ object Prefs {
     const val SOUND_VOICE = 0
     const val SOUND_BEEP = 1
     const val SOUND_OFF = 2
-    const val PIC_BIG = 0
-    const val PIC_SMALL = 1
-    const val PIC_TEXT = 2
 
     private fun sp(c: Context) = c.getSharedPreferences("speedcam", Context.MODE_PRIVATE)
     private fun put(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
@@ -113,9 +110,6 @@ object Prefs {
     /** 語音＋提示音／只有提示音／靜音 */
     fun sound(c: Context) = sp(c).getInt("sound", SOUND_VOICE)
     fun setSound(c: Context, v: Int) = put(c, "sound", v)
-    /** 告警圖：大圖／小圖／只有文字 */
-    fun picture(c: Context) = sp(c).getInt("picture", PIC_BIG)
-    fun setPicture(c: Context, v: Int) = put(c, "picture", v)
     /** 提前幾公尺提醒，0 = 依車速 */
     fun distance(c: Context) = sp(c).getInt("distance", 500)
     fun setDistance(c: Context, v: Int) = put(c, "distance", v)

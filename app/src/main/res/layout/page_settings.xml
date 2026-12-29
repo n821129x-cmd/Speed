@@ -20,15 +20,6 @@
 
         </LinearLayout>
         <tw.tcri.speedcam.TabsView android:id="@+id/segSound" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
-        <LinearLayout android:id="@+id/rowPicture" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_picture" android:importantForAccessibility="no" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
-                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="告警圖" />
-                <TextView android:id="@+id/rowPictureNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
-            </LinearLayout>
-
-        </LinearLayout>
-        <tw.tcri.speedcam.TabsView android:id="@+id/segPicture" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         <LinearLayout android:id="@+id/rowVibrate" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_vibrate" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">

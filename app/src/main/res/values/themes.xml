@@ -9,6 +9,9 @@
     </style>
     <style name="H"><item name="android:textColor">@color/text</item><item name="android:textSize">17sp</item><item name="android:textStyle">bold</item></style>
     <style name="B"><item name="android:textColor">@color/muted</item><item name="android:textSize">14sp</item><item name="android:lineSpacingMultiplier">1.2</item></style>
+    <!-- 色塊上的字 -->
+    <style name="Big"><item name="android:textColor">#FFFFFF</item><item name="android:textSize">32sp</item><item name="android:fontFamily">sans-serif-black</item><item name="android:textStyle">bold</item><item name="android:includeFontPadding">false</item></style>
+    <style name="OnColor"><item name="android:textColor">#FFFFFF</item><item name="android:textSize">17sp</item><item name="android:textStyle">bold</item><item name="android:layout_marginTop">4dp</item></style>
     <style name="Sec"><item name="android:layout_width">match_parent</item><item name="android:layout_height">wrap_content</item><item name="android:layout_marginBottom">6dp</item><item name="android:textColor">@color/accent</item><item name="android:textSize">14sp</item><item name="android:textStyle">bold</item></style>
     <style name="Card">
         <item name="android:layout_width">match_parent</item>

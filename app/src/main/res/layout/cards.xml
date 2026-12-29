@@ -13,24 +13,24 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- 測速：和 Android Auto 小卡片一樣，色塊加大字，不用圖片。底色由 MainActivity 設定 -->
     <LinearLayout android:id="@+id/cardAlert" style="@style/Card">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-            <ImageView android:id="@+id/imgKind" android:layout_width="76dp" android:layout_height="76dp" android:background="@drawable/art_tile" android:scaleType="centerCrop" android:importantForAccessibility="no" android:src="@drawable/art_sign" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                <TextView android:id="@+id/tvKind" style="@style/H" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="19sp" />
-                <TextView android:id="@+id/tvName" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="2" android:ellipsize="end" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="84dp" android:gravity="center">
+            <tw.tcri.speedcam.SignView android:id="@+id/sign" android:layout_width="92dp" android:layout_height="92dp" android:layout_marginEnd="8dp" android:visibility="gone" />
+            <LinearLayout android:id="@+id/boxKind" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/tvKind" style="@style/Big" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/tvName" style="@style/OnColor" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" />
             </LinearLayout>
-            <tw.tcri.speedcam.SignView android:id="@+id/sign" android:layout_width="76dp" android:layout_height="76dp" />
         </LinearLayout>
-        <tw.tcri.speedcam.BarView android:id="@+id/barNear" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="14dp" android:visibility="gone" />
+        <tw.tcri.speedcam.BarView android:id="@+id/barNear" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="12dp" android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout android:id="@+id/cardSection" style="@style/Card" android:visibility="gone">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-            <ImageView android:layout_width="56dp" android:layout_height="56dp" android:background="@drawable/art_tile" android:scaleType="centerCrop" android:importantForAccessibility="no" android:src="@drawable/art_section" android:id="@+id/imgSection" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                <TextView android:id="@+id/tvSecTitle" style="@style/H" android:layout_width="match_parent" android:layout_height="wrap_content" />
-                <TextView android:id="@+id/tvSecTip" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center">
+            <tw.tcri.speedcam.SignView android:id="@+id/signSection" android:layout_width="92dp" android:layout_height="92dp" android:layout_marginEnd="8dp" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/tvSecTitle" style="@style/Big" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/tvSecTip" style="@style/OnColor" android:layout_width="match_parent" android:layout_height="wrap_content" />
             </LinearLayout>
         </LinearLayout>
         <tw.tcri.speedcam.BarView android:id="@+id/barSection" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="12dp" />

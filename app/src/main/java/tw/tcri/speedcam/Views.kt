@@ -132,7 +132,7 @@ class GaugeView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
 class SignView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
     private var limit: Int? = null
     private var phase = 0f
-    private val wave = paint(CRIMSON, Paint.Style.STROKE)
+    private val wave = paint(Color.WHITE, Paint.Style.STROKE)
     private var pulsing = false
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1100; repeatCount = ValueAnimator.INFINITE
@@ -141,7 +141,7 @@ class SignView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
 
     fun set(limit: Int?, pulse: Boolean) {
         this.limit = limit
-        visibility = if (limit == null) INVISIBLE else VISIBLE
+        visibility = if (limit == null) GONE else VISIBLE
         contentDescription = limit?.let { "速限 $it" }
         pulsing = pulse && limit != null
         if (pulsing && isAttachedToWindow) { if (!anim.isStarted) anim.start() } else anim.cancel()
@@ -166,13 +166,14 @@ class SignView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
 class BarView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
     private var v = 0f
     private var text = ""
-    private var hot = false
-    private val bg = paint(c(R.color.track))
-    private val fg = paint(ORANGE)
+    private var base = Color.BLACK
+    private val bg = paint(0x40FFFFFF)
+    private val fg = paint(Color.WHITE)
     private val tx = paint(Color.WHITE).apply { typeface = BOLD }
 
-    fun set(ratio: Float, text: String = "", hot: Boolean = false) {
-        v = ratio.coerceIn(0f, 1f); this.text = text; this.hot = hot; invalidate()
+    /** 放在色塊上：白色填滿，base 為色塊底色 */
+    fun set(ratio: Float, text: String, base: Int) {
+        v = ratio.coerceIn(0f, 1f); this.text = text; this.base = base; invalidate()
     }
 
     override fun onDraw(g: Canvas) {
@@ -180,14 +181,13 @@ class BarView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
         val clip = Path().apply { addRoundRect(RectF(0f, 0f, w, h), r, r, Path.Direction.CW) }
         g.save(); g.clipPath(clip)
         g.drawRect(0f, 0f, w, h, bg)
-        fg.shader = if (hot) null else grad(0f, w); fg.color = CRIMSON
         g.drawRect(0f, 0f, w * v, h, fg)
         if (text.isNotEmpty()) {
             tx.textSize = h * 0.42f; tx.textAlign = Paint.Align.LEFT
             val y = h / 2 - (tx.ascent() + tx.descent()) / 2
-            tx.color = c(R.color.text); g.drawText(text, 14 * dp, y, tx)
-            g.clipRect(0f, 0f, w * v, h)
             tx.color = Color.WHITE; g.drawText(text, 14 * dp, y, tx)
+            g.clipRect(0f, 0f, w * v, h)
+            tx.color = base; g.drawText(text, 14 * dp, y, tx)
         }
         g.restore()
     }
@@ -431,11 +431,11 @@ object ArtRenderer {
     private const val N = 320
     private const val C = N / 2f
 
-    private const val BLUE = 0xFF1E63D6.toInt()
-    private const val NAVY = 0xFF22385F.toInt()      // 沒在提醒時用較暗的藍，和「沒有測速」分得開
-    private const val AMBER = 0xFFC4581C.toInt()
-    private const val RED = 0xFFC22046.toInt()
-    private const val GREEN = 0xFF2E8B57.toInt()
+    const val BLUE = 0xFF1E63D6.toInt()
+    const val NAVY = 0xFF22385F.toInt()      // 沒在提醒時用較暗的藍，和「沒有測速」分得開
+    const val AMBER = 0xFFC4581C.toInt()
+    const val RED = 0xFFC22046.toInt()
+    const val GREEN = 0xFF2E8B57.toInt()
     private const val ROAD_GREEN = 0xFF16733A.toInt()
     private const val NEAR = 0xFFFFB020.toInt()
 

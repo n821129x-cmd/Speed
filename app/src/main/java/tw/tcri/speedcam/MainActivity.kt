@@ -6,12 +6,14 @@ import android.content.Context
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.EditText
@@ -47,14 +49,13 @@ class MainActivity : AppCompatActivity() {
 
         v<SlideView>(R.id.slide).onToggle = { on -> if (on) ensurePermissionsThenStart() else SpeedService.stop(this) }
 
-        for (id in intArrayOf(R.id.imgKind, R.id.imgSection, R.id.imgNav)) v<View>(id).clipToOutline = true
+        v<View>(R.id.imgNav).clipToOutline = true
 
         val dist = listOf(300, 500, 800, 1000, 0)
         v<TabsView>(R.id.segDistance).setup(listOf("300", "500", "800", "1000", "自動"), dist.indexOf(Prefs.distance(this)).coerceAtLeast(0)) {
             Prefs.setDistance(this, dist[it]); showNotes()
         }
         v<TabsView>(R.id.segSound).setup(listOf("語音", "嗶聲", "靜音"), Prefs.sound(this)) { Prefs.setSound(this, it); showNotes(); CarSession.publish(this) }
-        v<TabsView>(R.id.segPicture).setup(listOf("大圖", "小圖", "只有文字"), Prefs.picture(this)) { Prefs.setPicture(this, it); showNotes(); render() }
         v<TabsView>(R.id.segLevel).setup(AlertEngine.Level.values().map { it.label }, Prefs.level(this).ordinal) { Prefs.setLevel(this, it); CarSession.publish(this) }
         bindSwitch(R.id.rowVibrate, R.id.swVibrate, Prefs.vibrate(this)) { Prefs.setVibrate(this, it) }
         bindSwitch(R.id.rowNavVoice, R.id.swNavVoice, Prefs.navVoice(this)) { Prefs.setNavVoice(this, it) }
@@ -156,7 +157,6 @@ class MainActivity : AppCompatActivity() {
         val d = Prefs.distance(this)
         note(R.id.rowDistanceNote, if (d == 0) "依車速調整：時速 60 約 480 公尺，100 約 800 公尺" else "前方 $d 公尺開始提醒")
         note(R.id.rowSoundNote, listOf("提示音加語音，播報時音樂自動暫停", "只有提示音，響的時候音樂暫停", "完全不出聲，只看畫面")[Prefs.sound(this)])
-        note(R.id.rowPictureNote, listOf("測速點以大圖顯示", "小圖加文字", "不顯示圖片")[Prefs.picture(this)])
         note(R.id.rowNavNote, if (NavListener.enabled(this)) "已允許，Google 地圖導航時自動顯示" else "未允許，按這裡開啟「測速提醒」的通知存取")
         v<SwitchCompat>(R.id.swOverlay).isChecked = Prefs.island(this)      // 可能剛從膠囊上關掉
         note(R.id.rowOverlayNote, when {
@@ -240,68 +240,73 @@ class MainActivity : AppCompatActivity() {
             v<TextView>(R.id.tvNavPlace).text = nav.place.ifEmpty { if (nav.instruction == nav.raw) "" else nav.raw }
         }
 
+        // 測速：顏色和文字跟車機小卡片一致
         val cam = s.cam
         val sec = s.section
-        val card = v<View>(R.id.cardAlert)
+        val demoing = System.currentTimeMillis() < demoUntil
         val pointOver = cam != null && s.over && s.limit != null && s.speed > s.limit
-        card.visibility = if (cam == null && sec != null) View.GONE else View.VISIBLE
-        card.setBackgroundResource(if (pointOver) R.drawable.card_over else if (s.passed != null) R.drawable.card_ok else if (cam != null) R.drawable.card_alert else R.drawable.card)
-        val p = (16 * resources.displayMetrics.density).toInt(); card.setPadding(p, p, p, p)
-        v<ImageView>(R.id.imgKind).setImageResource(
-            when {
-                pointOver -> R.drawable.art_flash
-                s.passed != null -> R.drawable.art_fixed
-                cam == null -> R.drawable.art_sign
-                cam.kind == Kind.SECTION -> R.drawable.art_section
-                cam.kind == Kind.BAY -> R.drawable.art_tripod
-                else -> R.drawable.art_fixed
-            }
-        )
-        val pic = Prefs.picture(this)
-        v<ImageView>(R.id.imgKind).apply {
-            visibility = if (pic == Prefs.PIC_TEXT) View.GONE else View.VISIBLE
-            val px = ((if (pic == Prefs.PIC_BIG && cam != null) 116 else 76) * resources.displayMetrics.density).toInt()
-            if (layoutParams.width != px) { layoutParams.width = px; layoutParams.height = px; requestLayout() }
+        val color = when {
+            pointOver -> ArtRenderer.RED
+            cam != null -> ArtRenderer.AMBER
+            s.passed != null -> ArtRenderer.GREEN
+            !demoing && (!running || DriveBus.paused) -> ArtRenderer.NAVY
+            else -> ArtRenderer.BLUE
         }
-        v<View>(R.id.imgSection).visibility = if (pic == Prefs.PIC_TEXT) View.GONE else View.VISIBLE
+        v<View>(R.id.cardAlert).visibility = if (cam == null && s.passed == null && sec != null) View.GONE else View.VISIBLE
+        block(R.id.cardAlert, color)
         v<TextView>(R.id.tvKind).text = when {
+            pointOver -> "超速 ${s.speed - s.limit!!}"
+            cam != null -> Texts.distance(s.meters)
             s.passed != null -> "已通過"
-            cam == null && running && DriveBus.paused && System.currentTimeMillis() >= demoUntil -> "提醒已停止"
-            cam == null -> if (running) (if (fix) "附近沒有測速點" else "等待 GPS 訊號") else "準備好了"
-            pointOver -> "超速 ${s.speed - s.limit!!}\n請減速"
-            else -> "${Texts.distance(s.meters)}\n${cam.kind.label}"
+            demoing -> "沒有測速"
+            !running -> "尚未啟動"
+            !fix -> "等待 GPS"
+            DriveBus.paused -> "提醒已停止"
+            else -> "沒有測速"
         }
-        v<TextView>(R.id.tvKind).setTextColor(ContextCompat.getColor(this, if (pointOver) R.color.danger else R.color.text))
-        v<TextView>(R.id.tvName).text = when {
+        val name = when {
+            pointOver -> "請減速・前方 ${Texts.distance(s.meters)}\n${cam!!.name}"
+            cam != null -> cam.kind.label + (if (cam.kind == Kind.BAY) "，可能有臨時測速" else "") + "\n${cam.name}"
             s.passed != null -> s.passed.name
-            cam == null && running && DriveBus.paused -> "只顯示時速，點這裡開始提醒"
-            cam == null -> "已載入 ${CameraRepo.count} 個提醒點"
-            cam.kind == Kind.BAY -> cam.name + "，可能有臨時測速"
-            else -> cam.name
+            demoing -> ""
+            !running -> "往右滑開始提醒"
+            DriveBus.paused -> "點這裡開始提醒"
+            else -> ""
         }
+        v<TextView>(R.id.tvName).apply { text = name; visibility = if (name.isEmpty()) View.GONE else View.VISIBLE }
         v<SignView>(R.id.sign).set(cam?.limit, cam != null)
+        // 有速限牌時靠左排在旁邊，其他狀態置中
+        val g = if (cam?.limit != null) Gravity.START else Gravity.CENTER_HORIZONTAL
+        v<TextView>(R.id.tvKind).gravity = g; v<TextView>(R.id.tvName).gravity = g
         v<BarView>(R.id.barNear).apply {
             visibility = if (cam == null) View.GONE else View.VISIBLE
-            if (cam != null) set(1f - s.meters / s.warnMeters.toFloat(), hot = pointOver)
+            if (cam != null) set(1f - s.meters / s.warnMeters.toFloat(), "", color)
         }
 
         v<View>(R.id.cardSection).visibility = if (sec == null) View.GONE else View.VISIBLE
         if (sec != null) {
-            v<View>(R.id.cardSection).setBackgroundResource(if (sec.over) R.drawable.card_over else R.drawable.card_alert)
-            v<View>(R.id.cardSection).setPadding(p, p, p, p)
-            v<TextView>(R.id.tvSecTitle).text =
-                "平均 ${sec.avg.toInt()} km/h" + (sec.cam.limit?.let { "（限 $it）" } ?: "")
+            val sc = if (sec.over) ArtRenderer.RED else ArtRenderer.AMBER
+            block(R.id.cardSection, sc)
+            v<SignView>(R.id.signSection).set(sec.cam.limit, sec.over)
+            v<TextView>(R.id.tvSecTitle).text = "平均 ${sec.avg.toInt()}"
             v<TextView>(R.id.tvSecTip).text = when {
-                sec.over && sec.keepBelow != null -> "超過速限，剩餘路段請維持 ${sec.keepBelow} 以下"
-                sec.over -> "平均已超過速限，請減速"
-                else -> "目前平均在速限內"
+                sec.over && sec.keepBelow != null -> "區間超速，請維持 ${sec.keepBelow} 以下"
+                sec.over -> "區間超速，請減速"
+                else -> "區間測速中，在速限內"
             }
             v<BarView>(R.id.barSection).set(
                 (sec.traveled / sec.total).toFloat(),
-                String.format(Locale.US, "剩 %.1f / %.1f 公里", sec.remaining / 1000, sec.total / 1000), sec.over
+                String.format(Locale.US, "剩 %.1f / %.1f 公里", sec.remaining / 1000, sec.total / 1000), sc
             )
         }
         ring(cam?.id ?: sec?.cam?.id ?: nav?.takeIf { it.important }?.key)
+    }
+
+    private fun block(id: Int, color: Int) {
+        val view = v<View>(id)
+        val bg = view.background as? GradientDrawable ?: GradientDrawable().also { it.cornerRadius = 22 * resources.displayMetrics.density; view.background = it }
+        bg.mutate(); bg.setColor(color); bg.setStroke(0, 0)
+        val p = (16 * resources.displayMetrics.density).toInt(); view.setPadding(p, p, p, p)
     }
 
     /** 新的測速點出現時搖鈴一次 */
