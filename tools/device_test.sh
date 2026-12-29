@@ -30,6 +30,7 @@ for i in range(int(sys.argv[1]),int(sys.argv[2])):
     t+=1; time.sleep(max(0,t-time.time()))
 PY
 }
+adb shell settings put global hide_error_dialogs 1   # 模擬器桌面偶爾當掉，別讓視窗擋住測試
 adb install -r app/build/outputs/apk/debug/app-debug.apk | tee -a $LOG
 for g in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$g; done
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell settings put secure location_mode 3; adb logcat -c
