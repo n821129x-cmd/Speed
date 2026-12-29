@@ -90,6 +90,8 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
 
     /** 國道與快速道路線形；null = 尚未載入 */
     var net: RoadNet? = null
+    /** Google 導航文字推得的位置；null = 沒導航或看不出來 */
+    var nav: RoadSense.On? = null
     private val sense = RoadSense()
     private val onNet = HashMap<String, Boolean>()
 
@@ -130,7 +132,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         val warn = warnDistance(f.kmh)
 
         if (f.kmh < 75) fastSince = f.timeMs
-        net?.let { sense.update(f, it) }
+        net?.let { sense.update(f, it, nav) }
 
         val section = updateSection(f, prev, step, out)
 

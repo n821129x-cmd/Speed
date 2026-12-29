@@ -11,7 +11,16 @@ import kotlin.math.min
 /** 國道、快速公路、市區高架的線形（由 tools/build_express.py 產生） */
 class RoadNet(text: String) {
 
-    class Near(val dist: Double, val bridge: Boolean, val freeway: Boolean)
+    class Near(val dist: Double, private val flag: Int) {
+        val bridge get() = flag and 1 != 0
+        val freeway get() = flag and 2 != 0
+        val rampUp get() = flag and 32 != 0
+        val rampDown get() = flag and 64 != 0
+    }
+
+    /** 主線（國道、快速道路、市區高架）、匝道、旁邊或下方的平面道路 */
+    enum class Kind { MAIN, RAMP, GROUND }
+    private fun kind(f: Int) = if (f and 8 != 0) Kind.RAMP else if (f and 16 != 0) Kind.GROUND else Kind.MAIN
 
     // 每段四個整數（起訖點，1e-5 度）與一個旗標
     private var seg = IntArray(4 * 24_000)
@@ -49,7 +58,7 @@ class RoadNet(text: String) {
     private fun key(la: Long, lo: Long) = Math.floorDiv(la, 500L) * 1_000_000L + Math.floorDiv(lo, 500L)
 
     /** 最近的線段；heading 有值時只看走向一致（30 度內）的 */
-    fun near(lat: Double, lon: Double, heading: Double?): Near? {
+    fun near(lat: Double, lon: Double, heading: Double?, want: Kind = Kind.MAIN): Near? {
         val la0 = lat * 1e5; val lo0 = lon * 1e5
         val ky = 1.1132; val kx = 1.1132 * cos(Math.toRadians(lat))       // 1e-5 度 -> 公尺
         val cy = floor(la0).toLong(); val cx = floor(lo0).toLong()
@@ -57,6 +66,7 @@ class RoadNet(text: String) {
         for (dy in -1..1) for (dx in -1..1) {
             val ids = grid[key(cy + dy * 500, cx + dx * 500)] ?: continue
             for (i in ids) {
+                if (kind(flag[i]) != want) continue
                 val ay = (seg[i * 4] - la0) * ky; val ax = (seg[i * 4 + 1] - lo0) * kx
                 val by = (seg[i * 4 + 2] - la0) * ky; val bx = (seg[i * 4 + 3] - lo0) * kx
                 val ex = bx - ax; val ey = by - ay
@@ -74,7 +84,7 @@ class RoadNet(text: String) {
                 best = d; bf = flag[i]
             }
         }
-        return if (bf < 0) null else Near(best, bf and 1 != 0, bf and 2 != 0)
+        return if (bf < 0) null else Near(best, bf)
     }
 
     companion object {
@@ -93,10 +103,12 @@ class RoadNet(text: String) {
 }
 
 /**
- * 判斷現在在國道／快速道路，還是平面道路。
- * 用位置＋走向＋車速一起看，而且有記憶：
- *   貼著國道線形又開得夠快，就認定上了國道；之後塞車變慢也不會誤判成平面。
- *   離開線形一段時間，才認定回到平面。
+ * 判斷現在在國道／快速道路／高架上，還是平面道路。依可信度：
+ *   1. Google 導航的下一步（例如「N 號出口」只有在上面才會出現）
+ *   2. 走過上匝道、下匝道
+ *   3. 位置離高架近，還是離旁邊的平面道路近
+ *   4. 車速
+ * 有記憶：上了高架後塞車變慢不會誤判。分不出來時為 UNKNOWN，兩層都提醒，寧可多提醒也不漏。
  */
 class RoadSense {
     enum class On(val label: String) { UNKNOWN("判斷中"), EXPRESS("國道／快速道路"), GROUND("平面道路") }
@@ -109,23 +121,67 @@ class RoadSense {
     private var fast = 0.0
     private var far = 0.0
     private var mean = 99.0
+    private var closer = 0.0        // 位置持續偏向高架的秒數
+    private var lower = 0.0         // 位置持續偏向平面道路的秒數
+    private var up = 0.0            // 沿上匝道走了幾公尺
+    private var down = 0.0
+    private var upAt = 0L           // 走完上匝道的時間
+    private var navUp = 0.0
+    private var navDown = 0.0
+    private var stopped = 0.0
+    private var mixed = false       // 高架正下方就有平面道路，位置分不出來
 
-    fun reset() { on = On.UNKNOWN; beside = false; last = 0; fast = 0.0; far = 0.0; mean = 99.0 }
+    fun reset() {
+        on = On.UNKNOWN; beside = false; last = 0; fast = 0.0; far = 0.0; mean = 99.0
+        closer = 0.0; lower = 0.0; up = 0.0; down = 0.0; upAt = 0; navUp = 0.0; navDown = 0.0; stopped = 0.0; mixed = false
+    }
 
-    fun update(f: Fix, net: RoadNet) {
+    /** nav：導航文字推得的位置；null = 沒導航或看不出來 */
+    fun update(f: Fix, net: RoadNet, nav: On? = null) {
         val dt = if (last == 0L) 0.0 else min(3.0, (f.timeMs - last) / 1000.0)
         last = f.timeMs
+        // 高架正下方停很久，多半是紅綠燈：放棄原判斷，改成兩層都提醒
+        stopped = if (f.kmh < 3) stopped + dt else 0.0
+        if (stopped >= 25 && mixed && on == On.EXPRESS && nav != On.EXPRESS) on = On.UNKNOWN
         val h = f.heading ?: return                 // 停等時維持原判斷
         val n = net.near(f.lat, f.lon, h)
-        beside = n != null && n.dist <= 35
-        if (n != null && n.dist <= 30) {
-            mean = if (mean > 90) n.dist else mean * 0.75 + n.dist * 0.25
+        val ramp = net.near(f.lat, f.lon, h, RoadNet.Kind.RAMP)
+        val dm = n?.dist ?: 99.0
+        val dr = ramp?.dist ?: 99.0
+        val dg = net.near(f.lat, f.lon, h, RoadNet.Kind.GROUND)?.dist ?: 99.0
+        val meters = f.kmh / 3.6 * dt
+        beside = dm <= 35
+        mixed = n != null && !n.freeway && dg <= dm + 10
+
+        // 車速
+        if (n != null && dm <= 30 && dg + 8 >= dm && !(nav == On.GROUND && n.freeway)) {
+            mean = if (mean > 90) dm else mean * 0.75 + dm * 0.25
             // 平地上的國道旁不會有這麼近的平面道路，門檻可低；高架橋下、側車道容易混淆，要開得更快才算
             val need = if (n.freeway && !n.bridge && mean <= 15) 62.0 else 78.0
             fast = if (f.kmh >= need) fast + dt else max(0.0, fast - dt)
         } else { fast = 0.0; mean = 99.0 }
-        far = if (n == null || n.dist > 60) far + dt else 0.0
-        if (fast >= 5) on = On.EXPRESS
-        else if (far >= 5) on = On.GROUND
+
+        // 位置：差距小於 GPS 誤差時不採計
+        val lead = dg - dm
+        closer = if (dm <= 15 && lead >= 14 && f.kmh >= 30) closer + (if (lead >= 25) dt else dt / 2) else if (lead < 6) max(0.0, closer - dt) else closer
+        lower = if (dg <= 12 && lead <= -14) lower + dt else 0.0
+
+        // 匝道：要明顯比旁邊的平面道路和主線都近
+        val onRamp = dr <= 12 && dr + 6 <= dg && dr + 5 <= dm
+        if (onRamp && ramp!!.rampUp) { up += meters; if (up >= 60) upAt = f.timeMs } else if (!onRamp || ramp!!.rampDown) up = 0.0
+        if (onRamp && ramp!!.rampDown) down += meters else if (!onRamp || ramp!!.rampUp) down = 0.0
+
+        navUp = if (nav == On.EXPRESS && min(dm, dr) <= 45) navUp + dt else 0.0
+        navDown = if (nav == On.GROUND && !(dm <= 15 && lead >= 14)) navDown + dt else 0.0
+
+        far = if (n == null || dm > 60) far + dt else 0.0
+        when {
+            navUp >= 2 -> { on = On.EXPRESS; closer = 0.0 }
+            navDown >= 3 && (dg <= 30 || dm > 30) -> { on = On.GROUND; fast = 0.0; closer = 0.0 }
+            down >= 60 -> { if (on == On.EXPRESS) on = On.UNKNOWN; fast = 0.0; closer = 0.0; upAt = 0 }
+            upAt != 0L && f.timeMs - upAt <= 15_000 && dm <= 15 -> { on = On.EXPRESS; upAt = 0 }
+            fast >= 5 || closer >= 8 -> on = On.EXPRESS
+            lower >= 5 || far >= 5 -> { on = On.GROUND; closer = 0.0 }
+        }
     }
 }
