@@ -36,8 +36,14 @@ adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell settings put secure
 adb shell am start -W -n $P/.MainActivity >> $LOG; sleep 4; shot 01-home
 
 say "滑動啟動"
-read a b c d <<< "$(box slide)"; r=$(( (d-b)/2 )); adb shell input swipe $((a+r)) $((b+r)) $((c-10)) $((b+r)) 600; sleep 3
-adb shell dumpsys activity services $P | grep -E "isForeground" | cut -c1-60 | tee -a $LOG
+fg(){ adb shell dumpsys activity services $P | grep -c "isForeground=true"; }
+for k in 1 2 3; do
+  read a b c d <<< "$(box slide)"; echo "第 $k 次滑動，位置 $a $b $c $d" | tee -a $LOG
+  [ -z "$a" ] && { sleep 3; continue; }
+  r=$(( (d-b)/2 )); adb shell input swipe $((a+r)) $((b+r)) $((c-10)) $((b+r)) 600; sleep 3
+  [ "$(fg)" -gt 0 ] && { echo "已啟動" | tee -a $LOG; break; }
+  adb logcat -d | grep -E "InputDispatcher|tw.tcri.speedcam|ForegroundService" | tail -8 | cut -c1-220 | tee -a $LOG
+done
 
 say "行車：以 122 km/h 接近國1南向306.1公里（限110）"
 feed -26 8 & F=$!

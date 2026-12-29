@@ -487,8 +487,9 @@ object ArtRenderer {
         g.restore()
         g.save(); g.translate(44f, 184f); arrow(g, 96f, next, NavBus.icon, Color.WHITE); g.restore()
         g.centerText(km(next), 214f, 211f, fit(paint(Color.WHITE).apply { typeface = BLACK }, km(next), 136f, 46f))
-        val i = next.instruction.take(8)
-        g.centerText(i, 204f, 256f, fit(small(34f), i, 118f, 34f))
+        // 箭頭已經畫出左右，這裡只寫動作，字才夠大
+        val i = next.action.label.ifEmpty { next.instruction }.take(6)
+        g.centerText(i, 204f, 256f, fit(small(34f), i, 126f, 34f))
         return b
     }
 
