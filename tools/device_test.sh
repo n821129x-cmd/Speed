@@ -75,6 +75,21 @@ demo(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; tab 1; find_
 demo demoFixed 06-fixed; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit; demo demoPass 16-passed
 tab 1; shot 10-settings
 
+demo demoRoad 17-road-demo
+say "前方道路圖：設定選用後，國2 往大湳實際開一段"
+adb shell am force-stop $P; adb shell "run-as $P sed -i 's#</map>#<boolean name=\"roadPicture\" value=\"true\" /></map>#' shared_prefs/speedcam.xml"
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; tab 1; shot 18-road-setting; tab 0
+adb logcat -c; read a b <<< "$(python3 -c "print(*open('tools/track_danan.txt').readline().split()[:2])")"; adb emu geo fix $a $b 10 10 48 >/dev/null
+for k in 1 2 3; do read a b c d <<< "$(box slide)"; r=$(( (d-b)/2 )); adb shell input swipe $((a+r)) $((b+r)) $((c-10)) $((b+r)) 600; sleep 2; [ "$(fg)" -gt 0 ] && break; done
+python3 - <<'PY' & F=$!
+import subprocess,time
+for l in open('tools/track_danan.txt'):
+    a,b,v=l.split(); subprocess.run(['adb','emu','geo','fix',a,b,'10','10',f'{float(v)/1.852:.1f}'],stdout=subprocess.DEVNULL,stdin=subprocess.DEVNULL); time.sleep(.93)
+PY
+for k in $(seq 1 40); do sleep 1; adb logcat -d -s SpeedCam:* | grep -q "道路圖.*→" && break; done; sleep 2; shot 19-road-drive; wait $F
+adb logcat -d -s SpeedCam:* | grep -o "道路圖.*" | tee -a $LOG
+adb shell am force-stop $P; adb shell "run-as $P sed -i 's#<boolean name=\"roadPicture\" value=\"true\" />##' shared_prefs/speedcam.xml"
+
 say "深色、橫式"
 adb shell cmd uimode night yes; sleep 3; demo demoFork 11-dark
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 3; demo demoFixed 12-land
@@ -141,5 +156,5 @@ adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | gre
 kill $F 2>/dev/null
 adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|卡片文字|天氣).*" | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done
-convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 4x3 -geometry +4+4 -background '#111' $O/15-car-cards.png
+convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 5x3 -geometry +4+4 -background '#111' $O/15-car-cards.png
 exit 0

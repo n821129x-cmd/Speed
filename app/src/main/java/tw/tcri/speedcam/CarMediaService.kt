@@ -123,7 +123,12 @@ object CarSession {
      * 框框下方的文字：第一行是什麼狀況，第二行是大概地點；沒事時第二行顯示天氣。
      * 時速、距離、速限在圖上已經很大，這裡不重複；也不放每秒會變的數字，避免文字一直閃。
      */
-    internal fun carText(s: DriveState, nav: NavStep?, weather: String): Pair<String, String> = when {
+    internal fun carText(s: DriveState, nav: NavStep?, weather: String, road: RoadPic? = null): Pair<String, String> = when {
+        road != null -> (when (road.match.result) {
+            NavMatch.Result.SAME -> "Google 也走這條"
+            NavMatch.Result.DIFFERENT -> "和 Google 不同，看路標"
+            else -> "前方分岔"
+        }) to road.fork.road
         nav != null -> nav.place to ""
         !DriveBus.running -> "按 START 開始" to ""
         !DriveBus.hasFix -> "等待 GPS 訊號" to ""
@@ -137,12 +142,14 @@ object CarSession {
     fun publish(ctx: Context) {
         val s = get(ctx)
         val st = DriveBus.state
-        val nav = NavBus.step?.takeIf { Card.navFirst(st, it) }
+        val road = Card.road(st)
+        val nav = NavBus.step?.takeIf { road == null && Card.navFirst(st, it) }
         val active = DriveBus.running && !DriveBus.paused
-        val (title, place) = carText(st, nav, Weather.line(ctx))
+        val (title, place) = carText(st, nav, Weather.line(ctx), road)
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
-        val key = "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
+        // 道路圖一個分岔只有一張，顯示期間不因時速或距離改變而重送
+        val key = if (road != null) "road|${road.key}|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
                 "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key

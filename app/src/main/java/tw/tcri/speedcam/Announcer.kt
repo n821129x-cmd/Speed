@@ -132,6 +132,16 @@ object Prefs {
     fun setIsland(c: Context, v: Boolean) = put(c, "island", v)
     fun navVoice(c: Context) = sp(c).getBoolean("navVoice", true)
     fun setNavVoice(c: Context, v: Boolean) = put(c, "navVoice", v)
+    /** 交流道畫面：false = Google 導航箭頭（原本），true = 前方道路圖 */
+    fun roadPicture(c: Context) = sp(c).getBoolean("roadPicture", false)
+    fun setRoadPicture(c: Context, v: Boolean) = put(c, "roadPicture", v)
+    /** 道路圖提前幾公尺出現：國道主線、其他（匝道、快速道路、市區高架） */
+    val FORK_FAR = listOf(600, 800, 1000)
+    val FORK_NEAR = listOf(300, 400, 600)
+    fun forkFar(c: Context) = sp(c).getInt("forkFar", 800).let { if (it in FORK_FAR) it else 800 }
+    fun setForkFar(c: Context, v: Int) = put(c, "forkFar", v)
+    fun forkNear(c: Context) = sp(c).getInt("forkNear", 400).let { if (it in FORK_NEAR) it else 400 }
+    fun setForkNear(c: Context, v: Int) = put(c, "forkNear", v)
     /** Google 語音的聲音名稱；空字串 = 預設（Google 小姐） */
     fun voiceName(c: Context) = sp(c).getString("voiceName", "") ?: ""
     fun setVoiceName(c: Context, v: String) = sp(c).edit().putString("voiceName", v).apply()

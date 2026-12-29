@@ -87,6 +87,30 @@ class RoadNet(text: String) {
         return if (bf < 0) null else Near(best, bf)
     }
 
+    /** 走向一致、但和 (la, lo) 這個點相距 7 公尺以上的另一條主線或匝道，離目前位置多遠；沒有就回傳 999 */
+    fun beside(lat: Double, lon: Double, heading: Double, la: Double, lo: Double): Double {
+        val la0 = lat * 1e5; val lo0 = lon * 1e5
+        val ky = 1.1132; val kx = 1.1132 * cos(Math.toRadians(lat))
+        val mx = (lo * 1e5 - lo0) * kx; val my = (la * 1e5 - la0) * ky
+        val cy = floor(la0).toLong(); val cx = floor(lo0).toLong()
+        var best = 999.0
+        for (dy in -1..1) for (dx in -1..1) for (i in grid[key(cy + dy * 500, cx + dx * 500)] ?: continue) {
+            if (kind(flag[i]) == Kind.GROUND) continue
+            val ay = (seg[i * 4] - la0) * ky; val ax = (seg[i * 4 + 1] - lo0) * kx
+            val ey = (seg[i * 4 + 2] - la0) * ky - ay; val ex = (seg[i * 4 + 3] - lo0) * kx - ax
+            val l2 = ex * ex + ey * ey
+            if (l2 < 0.01) continue
+            val t = min(1.0, max(0.0, -(ax * ex + ay * ey) / l2))
+            val qx = ax + t * ex; val qy = ay + t * ey
+            val d = hypot(qx, qy)
+            if (d >= best || hypot(qx - mx, qy - my) < 7) continue
+            var diff = Geo.angleDiff((Math.toDegrees(kotlin.math.atan2(ex, ey)) + 360) % 360, heading)
+            if (flag[i] and 4 != 0) diff = min(diff, 180 - diff)
+            if (diff <= 30) best = d
+        }
+        return best
+    }
+
     companion object {
         @Volatile private var one: RoadNet? = null
         private var loading = false

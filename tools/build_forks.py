@@ -47,25 +47,29 @@ class Edge:
 
 def ways():
     """(線形, 種類, 標記)：F 國道、X 快速道路與市區高架、M 其他高架、R 匝道"""
-    seen = set()
+    known, seen = set(), set()
+    def put(g):
+        g = [nd(p) for p in g]; known.update(g); seen.add((g[0], g[-1])); return g
+    def snap(p):                    # osm_roads.txt 只有 6 位小數，再四捨五入可能差 1，對回原本的節點
+        p = nd(p)
+        if p in known: return p
+        return next((q for dy in (0, -1, 1) for dx in (0, -1, 1) for q in [(p[0] + dy, p[1] + dx)] if q in known), p)
     for w, g, fwy in load():
-        seen.add((nd(g[0]), nd(g[-1])))
-        yield g, "F" if fwy else "X", w["tags"]
+        yield put(g), "F" if fwy else "X", w["tags"]
     for w in json.load(open(os.path.join(RAW, "osm_links.json"), encoding="utf-8"))["elements"]:
         if w["type"] != "way": continue
-        g = [(q["lat"], q["lon"]) for q in w["geometry"]]
-        seen.add((nd(g[0]), nd(g[-1]))); yield g, "R", w["tags"]
+        yield put([(q["lat"], q["lon"]) for q in w["geometry"]]), "R", w["tags"]
     for l in open(os.path.join(RAW, "osm_roads.txt"), encoding="utf-8"):
         kind, one, name, g = l.rstrip("\n").split("\t")
         if kind == "G": continue
-        g = [tuple(map(float, p.split(","))) for p in g.split(" ")]
-        k = (nd(g[0]), nd(g[-1]))
+        g = [snap(tuple(map(float, p.split(",")))) for p in g.split(" ")]
+        k = (g[0], g[-1])
         if k in seen or k[::-1] in seen: continue
         yield g, "R" if kind == "R" else "M", {"name": name, "oneway": "yes" if one == "1" else "no"}
 
 
 def build_edges():
-    raw = [([nd(p) for p in g], k, t) for g, k, t in ways()]
+    raw = list(ways())
     use = collections.Counter(p for g, _, _ in raw for p in set(g))
     for g, _, _ in raw: use[g[0]] += 1; use[g[-1]] += 1
     edges = []
@@ -150,14 +154,26 @@ def main():
             path += x.g[1:]; w.append(x); L += x.len; used.add(id(x))
         return path, w
 
-    def leads_to(e):
-        """匝道一路沒有其他分岔、最後接上哪條主線（由線形得知，不是猜的）"""
+    def compass(e, far):
+        """順著走 far 公尺後的大方向；東西和南北差不多時不說，免得和路標講的不同"""
+        g, _ = ahead(e, far)
+        y, x = (g[-1][0] - g[0][0]) * 1.1132, (g[-1][1] - g[0][1]) * 1.01
+        ref = e.tags.get("ref", "").split(";")[0]
+        if e.kind == "F" and ref in ("1", "3", "5"):        # 南北向的國道只說北、南；走東西向的路段不說
+            return "" if abs(y) < 250 or abs(y) < 0.5 * abs(x) else "往北" if y > 0 else "往南"
+        if e.kind == "F" and ref in ("2", "4", "6", "8", "10"):
+            return "" if abs(x) < 250 or abs(x) < 0.5 * abs(y) else "往東" if x > 0 else "往西"
+        if max(abs(x), abs(y)) < 250 or min(abs(x), abs(y)) > 0.7 * max(abs(x), abs(y)): return ""
+        return ("往北" if y > 0 else "往南") if abs(y) > abs(x) else ("往東" if x > 0 else "往西")
+
+    def leads_to(e, way=False):
+        """匝道一路沒有其他分岔、最後接上哪條主線（由線形得知，不是猜的）；way=True 時加上方向"""
         L, c, used = e.len, e, {id(e)}
         while L < 2500:
             o = onward(c)
             if len(o) != 1 or id(o[0]) in used: return None
             c = o[0]; used.add(id(c)); L += c.len
-            if main_kind(c): return road_name(c.tags, c.kind) or None
+            if main_kind(c): return (road_name(c.tags, c.kind) or None) if not way else compass(c, 5000)
         return None
 
     ends = {}
@@ -167,7 +183,7 @@ def main():
             k, *v = l.rstrip("\n").split("\t")
             ends[nd(tuple(map(float, k.split(","))))] = [(x.rsplit(":", 1)[0], int(x.rsplit(":", 1)[1])) for x in v]
 
-    def street(e):
+    def street(e, way=False):
         """匝道盡頭接到的平面道路；接到不只一條路時，只有正前方那條明確才算"""
         L, c, used = e.len, e, {id(e)}
         while L < 2500:
@@ -179,9 +195,32 @@ def main():
         v = ends.get(c.b)
         if not v: return None
         names = {n for n, _ in v}
+        if way:                                               # 只能往一個方向走時才說方向
+            hs = [h for _, h in v if adiff(h, c.tail()) < 120]
+            if len(hs) != 1 or len(names) != 1: return ""
+            q = (hs[0] + 45) % 90 - 45
+            return "" if abs(q) > 35 else ("往北", "往東", "往南", "往西")[round(hs[0] / 90) % 4]
         if len(names) == 1: return next(iter(names))
         fwd = {n for n, h in v if adiff(h, c.tail()) <= 35}
         return next(iter(fwd)) if len(fwd) == 1 else None
+
+    def reach(e):
+        """這條岔路後面還會再分岔時，列出 2 公里內最後能到的所有地方；有任何一條查不到就放棄"""
+        got, todo, seen = [], [(e, 0)], set()
+        while todo:
+            c, L = todo.pop(0)
+            if id(c) in seen: continue
+            seen.add(id(c)); L += c.len
+            if main_kind(c): n = road_name(c.tags, c.kind)
+            elif c.tags.get("destination"): n = join(dests(c.tags["destination"]))
+            else:
+                o = onward(c)
+                if o and L < 2000: todo += [(x, L) for x in o]; continue
+                v = {q for q, _ in ends.get(c.b, [])}
+                n = next(iter(v)) if len(v) == 1 else ""
+            if not n: return []
+            if n not in got: got.append(n)
+        return got
 
     # 和主線相連的匝道才算；一般路口的右轉專用道不要
     link = set(); q = [e for e in E if main_kind(e)]
@@ -205,6 +244,11 @@ def main():
         if not main_kind(e):
             if id(e) not in link or sum(dist(a, b) for a, b in zip(path, path[1:])) < 120: continue
             if any(sum(x.len for x in ahead(b, 100)[1]) < 60 for b in br): continue
+        # 只留 1300 公尺，夠用就好
+        L = 0
+        for i in range(len(path) - 1, 0, -1):
+            L += dist(path[i - 1], path[i])
+            if L > 1300: path = path[i - 1:]; break
         node, h = e.b, e.tail()
         def local(p):
             r = math.radians(brg(node, p) - h); d = dist(node, p); return d * math.sin(r), d * math.cos(r)
@@ -238,6 +282,7 @@ def main():
                 for k in (0, 1):
                     s = {dv[i] for i in range(len(tl)) if sd[i] == k and dv[i]}
                     if len(s) == 1: by_lane[k] = join(dests(next(iter(s))))
+        here = "" if from_main else strip(short(e.tags.get("name:zh") or e.tags.get("name", "")))
         names, alts, exno = [], [], []
         for k, b in enumerate(br):
             t = b.tags; _, aw = ahead(b, 300)
@@ -254,7 +299,8 @@ def main():
             elif main_kind(b): n = own or d
             # 從主線下交流道：路標上最大的是交流道名稱，配出口編號最好認
             elif from_main: n = inter or d or (by_lane[k] or "") or (to or "")
-            else: n = d or (by_lane[k] or "") or (to or "") or inter
+            # 已經在大湳的匝道上，岔路牌再寫「大湳」沒有意義
+            else: n = d or (by_lane[k] or "") or (to or "") or (inter if inter != here else "")
             names.append(n); exno.append(no)
             a = set(dests(t.get("destination", "").replace("、", ";"))) | {own, inter, to or "", by_lane[k] or ""} | {t.get("name", ""), t.get("name:zh", "")}
             for r in t.get("destination:ref", "").split(";"):
@@ -265,7 +311,20 @@ def main():
             was = list(names)
             for k, b in enumerate(br):
                 if was.count(was[k]) > 1 and main_kind(b):
-                    alt = short(b.tags.get("name:zh") or b.tags.get("name", "")); names[k] = alt or names[k]
+                    alt = short(b.tags.get("name:zh") or b.tags.get("name", "")); names[k] = alt if alt != was[k] else ""
+            was = list(names)                                 # 還是同名：接同一條路的不同方向
+            if len(was) == 2 and was[0] == was[1] and not any(main_kind(b) for b in br):
+                pair = []
+                for b in br:
+                    t = leads_to(b)
+                    pair.append(f"{t} {leads_to(b, True)}" if t and leads_to(b, True) else f"{street(b)} {street(b, True)}" if not t and street(b) and street(b, True) else "")
+                if all(pair) and pair[0] != pair[1]: names = pair
+        if len(set(names)) < len(names) and not fix and not any(main_kind(b) for b in br):
+            far = [reach(b) for b in br]                      # 後面還會再分：寫出各自能到哪裡
+            if all(0 < len(x) <= 2 for x in far) and len({frozenset(x) for x in far}) == len(br):
+                names = ["・".join(x) for x in far]
+                for a, x in zip(alts, far): a.extend(y for y in x if y not in a)
+        names = [n if re.search("[\u4e00-\u9fff]", n) else "" for n in names]
         cnt = collections.Counter(names)
         names = [LOOK if not n or cnt[n] > 1 else n for n in names]
         cur = road_name(e.tags, e.kind) if from_main else strip(short(e.tags.get("name:zh") or e.tags.get("name", "")))

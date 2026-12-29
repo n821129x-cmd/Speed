@@ -1,0 +1,137 @@
+package tw.tcri.speedcam
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.util.Random
+import kotlin.math.cos
+import kotlin.math.hypot
+
+/** 前方道路圖。案例取自「前方道路圖：邏輯說明」第 10 節 */
+class ForkTest {
+    private companion object {
+        val forks = ForkNet(File("src/main/assets/forks.txt").readText())
+        val roads = RoadNet(File("src/main/assets/express.txt").readText())
+        val UP = RoadSense.On.EXPRESS
+        val AUTO = AlertEngine.Level.AUTO
+    }
+
+    private fun at(la: Double, lo: Double, h: Int) = forks.at(la, lo).filter { Geo.distance(la, lo, it.lat, it.lon) < 15 }.minByOrNull { Geo.angleDiff(it.heading, h.toDouble()) }!!
+
+    /** 沿來路開到分岔，再走第 pick 條岔路 */
+    private fun path(f: Fork, pick: Int, after: Double = 300.0): List<Pair<Double, Double>> {
+        val kx = 111320 * cos(Math.toRadians(f.lat)); val h = Math.toRadians(f.heading)
+        val a = f.ax.indices.map { f.lat + f.ay[it] / 111320 to f.lon + f.ax[it] / kx }
+        var d = 0.0; val b = ArrayList<Pair<Double, Double>>()
+        for ((p, q) in f.branches[pick].xy.zipWithNext()) {
+            d += hypot(q[0] - p[0], q[1] - p[1]); if (d > after) break
+            b.add(f.lat + (q[1] * cos(h) - q[0] * Math.sin(h)) / 111320 to f.lon + (q[0] * cos(h) + q[1] * Math.sin(h)) / kx)
+        }
+        return a + b
+    }
+
+    private fun drive(p: List<Pair<Double, Double>>, kmh: Double, on: RoadSense.On, level: AlertEngine.Level = AUTO, noise: Double = 0.0, seed: Long = 1,
+                      each: (Fork?, ForkTracker, Double, Double) -> Unit) {
+        val t = ForkTracker(forks, roads); var ms = 0L; val r = Random(seed); var nx = 0.0; var ny = 0.0; var x = 0.0
+        for ((a, b) in p.zipWithNext()) {
+            val l = Geo.distance(a.first, a.second, b.first, b.second); val h = Geo.bearing(a.first, a.second, b.first, b.second)
+            while (x < l) {
+                nx = nx * .95 + r.nextGaussian() * noise; ny = ny * .95 + r.nextGaussian() * noise
+                val la = a.first + (b.first - a.first) * x / l; val lo = a.second + (b.second - a.second) * x / l
+                each(t.update(Fix(ms, la + ny / 111320, lo + nx / 101000, kmh, h), on, level), t, la, lo)
+                ms += 1000; x += kmh / 3.6
+            }
+            x -= l
+        }
+    }
+
+    @Test fun planCases() {
+        fun check(la: Double, lo: Double, h: Int, road: String, names: String, lanes: String) {
+            val f = at(la, lo, h)
+            assertEquals(road, f.road); assertEquals(names, f.branches.joinToString("｜") { it.name })
+            assertEquals(lanes, f.lanes.joinToString("") { if ("right" in it) "↗" else if ("left" in it) "↖" else "↑" })
+        }
+        check(24.95830, 121.32509, 358, "國道2號", "國道2號｜大湳", "↑↑↑↗")
+        check(25.00213, 121.28325, 170, "國道2號", "國道2號｜南桃園", "↑↑↗↗")
+        check(25.02348, 121.27874, 226, "國道1號", "國道1號｜機場系統", "↑↑↑↗↗")
+        check(24.93957, 121.33035, 281, "國道3號", "國道3號｜鶯歌系統", "↑↑↑↗")
+        check(25.07756, 121.50339, 78, "國道1號 汐五高架", "國道1號｜環北", "↑↑↑↗")
+        check(24.97754, 121.22544, 47, "國道1號", "中山高｜五楊高架", "")
+        check(24.94254, 121.32371, 187, "國道2號", "請看路標｜請看路標", "↖↖↗↗")
+        check(24.95917, 121.32517, 0, "大湳", "請看路標｜請看路標", "")       // 不可沿用主線車道
+        assertTrue(forks.forks.size > 1200)
+        // 同一張圖上不可有兩個相同的路名
+        for (f in forks.forks) { val n = f.branches.filter { it.known }.map { it.name }; assertEquals(f.id, n.size, n.toSet().size); assertTrue(f.branches.all { it.name.isNotBlank() }) }
+    }
+
+    @Test fun showsOnceThenHides() {
+        val f = at(24.95830, 121.32509, 358)
+        for (pick in 0..1) {
+            var first = 0; val seen = ArrayList<String>(); var gone = 999.0
+            drive(path(f, pick), 95.0, UP) { k, t, la, lo ->
+                if (k != null && k.id == f.id && first == 0) first = t.left
+                val id = k?.id ?: "-"; if (seen.lastOrNull() != id) seen.add(id)
+                if (k?.id != f.id && first > 0 && gone > 900) gone = Geo.distance(la, lo, f.lat, f.lon)
+            }
+            assertTrue("首次 $first", first in 700..800)
+            assertEquals("只出現一次", 1, seen.count { it == f.id })
+            assertTrue("過了 $gone 公尺收起", gone in 25.0..90.0)
+        }
+    }
+
+    @Test fun notShownWhenNotOnThisRoad() {
+        val f = at(24.95830, 121.32509, 358)
+        drive(path(f, 0).reversed(), 95.0, UP) { k, _, _, _ -> assertNotEquals("對向", f.id, k?.id) }
+        // 平面道路從下方橫越
+        drive(listOf(24.9555 to 121.3200, 24.9555 to 121.3300), 50.0, RoadSense.On.GROUND) { k, _, _, _ -> assertNull(k) }
+    }
+
+    /** 國1 與五楊高架並行：自動分不出來時不畫，手動切換後才畫 */
+    @Test fun parallelElevatedNeedsManualSwitch() {
+        val f = forks.forks.first { it.road == "國道1號" && it.branches.any { b -> b.name == "內壢" } }
+        fun shown(level: AlertEngine.Level): Boolean { var s = false; drive(path(f, 0), 95.0, UP, level) { k, _, _, _ -> if (k?.id == f.id) s = true }; return s }
+        assertTrue(shown(AlertEngine.Level.GROUND))
+        assertFalse(shown(AlertEngine.Level.UP))
+    }
+
+    /** 全台分岔都沿來路開一遍（GPS 誤差約 5 公尺）：不可以畫成別條路的分岔 */
+    @Test fun wholeCountryNeverWrongRoad() {
+        var shown = 0; var wrong = 0; var all = 0
+        for ((i, f) in forks.forks.withIndex()) {
+            all++; var ok = false; var bad = false
+            drive(path(f, 0, 0.0), if (f.freeway) 95.0 else 60.0, UP, noise = 1.6, seed = i.toLong()) { k, _, la, lo ->
+                if (k != null) { if (k.id == f.id) ok = true; val a = k.locate(la, lo, null); if (a == null || (a.left > 20 && a.off > 7)) bad = true }
+            }
+            if (ok) shown++; if (bad) wrong++
+        }
+        println("ForkTest all=$all shown=$shown wrong=$wrong")
+        assertTrue("wrong $wrong", wrong <= all * 0.01); assertTrue("shown $shown", shown >= all * 0.75)
+    }
+
+    @Test fun googleCrossCheck() {
+        fun f(a: String, b: String, ex: String = "", altA: String = "", altB: String = "") =
+            Fork("2500000,12100000,0\t1\t國道2號\t\t-900,0 900,0".replace("-900,0 900,0", "2499000,12100000 1000,0") + "\tM;$a;$altA;;2500000,12100000 300,0\tR;$b;$altB;$ex;2500000,12100000 300,50")
+        fun m(k: Fork, d: String, t: String, left: Int = 500, sec: Long = 1) = NavMatch.match(k, left, NavParser.parse(d, t), sec)
+        val yg = f("國道2號", "國道3號")
+        assertEquals(1, m(yg, "500 公尺", "福爾摩沙高速公路").branch)
+        assertEquals(NavMatch.Result.SAME, m(yg, "500 公尺", "國道3號 / 新竹").result)
+        assertEquals(NavMatch.Result.NONE, m(f("中正北路", "大湳"), "500 公尺", "中正路").result)
+        assertEquals("用詞不同不可跳警告", NavMatch.Result.NONE, m(f("國道2號", "鶯歌系統"), "500 公尺", "福爾摩沙高速公路").result)
+        assertEquals(NavMatch.Result.NONE, m(yg, "500 公尺", "正在重新規劃路線…").result)
+        assertEquals(NavMatch.Result.NONE, m(yg, "500 公尺", "沿著國道2號繼續行駛").result)
+        assertEquals("距離差太多", NavMatch.Result.NONE, m(yg, "4.9 公里", "國道3號").result)
+        assertEquals("通知太舊", NavMatch.Result.NONE, m(yg, "500 公尺", "國道3號", 500, 20).result)
+        val ex = f("國道2號", "大湳", "18")
+        assertEquals(1, m(ex, "500 公尺", "18 大湳 號出口 / 桃園").branch)
+        assertEquals("出口編號不同", NavMatch.Result.DIFFERENT, m(ex, "500 公尺", "20 鶯歌 號出口 / 台北").result)
+        assertEquals("左右相反", NavMatch.Result.DIFFERENT, m(ex, "500 公尺", "靠左走 18 號出口").result)
+    }
+
+    /** 每一張圖都畫得出來，路名牌不超出畫面 */
+    @Test fun everySceneBuilds() {
+        for (f in forks.forks) for ((w, h) in listOf(320 to 320, 360 to 440)) for (o in ForkScene(f, w, h, 0).build()) {
+            if (o is Op.Poly) assertTrue(f.id, o.pts.all { it.isFinite() })
+            if (o is Op.Label) assertTrue(f.id, o.cx in 0f..w.toFloat() && o.cy in 0f..h.toFloat())
+        }
+    }
+}

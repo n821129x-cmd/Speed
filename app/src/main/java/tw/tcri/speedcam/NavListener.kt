@@ -72,16 +72,20 @@ object NavBus {
     var icon: Bitmap? = null; private set
     private val voice = NavAnnouncer()
     private val road = NavRoad()
+    private var at = 0L
+    /** 這則通知是幾秒前收到的 */
+    fun age() = (android.os.SystemClock.elapsedRealtime() - at) / 1000
+    val rerouting get() = step?.raw?.contains("重新規劃") == true
     /** 導航文字推得目前在上面還是平面 */
     val on get() = road.on
     /** 上一個不同的步驟還在國道或高架上。通知執行緒會讀 */
     @Volatile var wasUp = false; private set
 
     fun set(ctx: Context, s: NavStep?, i: Bitmap?) {
-        step = s; icon = i
+        step = s; icon = i; at = android.os.SystemClock.elapsedRealtime()
         road.next(s)
         if (s == null || s.action == NavStep.Action.TURN) wasUp = false else if (road.up) wasUp = true
-        if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused) Announcer.get(ctx).nav(it) }
+        if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused && DriveBus.road?.match?.result != NavMatch.Result.DIFFERENT) Announcer.get(ctx).nav(it) }
         DriveBus.notifyChanged()
         CarSession.publish(ctx)
     }

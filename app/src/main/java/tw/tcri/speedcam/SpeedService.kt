@@ -113,6 +113,7 @@ class SpeedService : Service(), LocationListener {
         CameraRepo.load(this)
         CameraRepo.autoUpdate(this)
         RoadNet.get(this)   // 先在背景載入國道線形
+        if (Prefs.roadPicture(this)) ForkNet.get(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -151,6 +152,7 @@ class SpeedService : Service(), LocationListener {
         DriveBus.running = false
         DriveBus.hasFix = false
         DriveBus.state = DriveState()
+        DriveBus.road = null
         DriveBus.status = "已停止"
         DriveBus.notifyChanged()
         CarSession.publish(this)
@@ -162,6 +164,7 @@ class SpeedService : Service(), LocationListener {
         override fun run() {
             if (DriveBus.hasFix && android.os.SystemClock.elapsedRealtime() - lastFixAt > GPS_LOST_MS) {
                 DriveBus.hasFix = false
+                tracker?.reset(); DriveBus.road = null      // 不留舊圖
                 DriveBus.status = "GPS 訊號中斷（隧道或高架下）"
                 publish()
             }
@@ -194,6 +197,7 @@ class SpeedService : Service(), LocationListener {
         Weather.tick(this, loc.latitude, loc.longitude)
         if (DriveBus.paused) {
             DriveBus.state = DriveState(speed = kmh.roundToInt())
+            tracker?.reset(); DriveBus.road = null
             DriveBus.hasFix = true
             DriveBus.status = "提醒已停止，只顯示時速"
             publish()
@@ -206,9 +210,9 @@ class SpeedService : Service(), LocationListener {
         engine.level = Prefs.level(this)
         engine.net = RoadNet.get(this)
         engine.nav = NavBus.on
-        val (state, alerts) = engine.update(
-            Fix(now, loc.latitude, loc.longitude, kmh, heading)
-        )
+        val fix = Fix(now, loc.latitude, loc.longitude, kmh, heading)
+        val (state, alerts) = engine.update(fix)
+        updateRoad(fix, state)
         // 同一秒多個告警時，只播最重要的一個；「已通過」的連音一定會響
         val top = alerts.maxByOrNull {
             when (it) {
@@ -227,6 +231,25 @@ class SpeedService : Service(), LocationListener {
         DriveBus.hasFix = true
         DriveBus.status = "GPS 精度 ±${loc.accuracy.roundToInt()} 公尺"
         publish()
+    }
+
+    private var tracker: ForkTracker? = null
+
+    /** 前方道路圖（設定選用時才算） */
+    private fun updateRoad(f: Fix, s: DriveState) {
+        val fn = if (Prefs.roadPicture(this)) ForkNet.get(this) else null
+        val rn = RoadNet.get(this)
+        if (fn == null || rn == null) { tracker = null; DriveBus.road = null; return }
+        val t = tracker ?: ForkTracker(fn, rn).also { tracker = it }
+        t.freewayFrom = Prefs.forkFar(this); t.otherFrom = Prefs.forkNear(this)
+        val k = t.update(f, s.on ?: RoadSense.On.UNKNOWN, Prefs.level(this))
+        val old = DriveBus.road
+        DriveBus.road = if (k == null) null else {
+            val m = NavMatch.match(k, t.left, NavBus.step, NavBus.age())
+            // 同一個分岔確認過就保留，直到 Google 重新規劃或說法改變
+            RoadPic(k, t.left, if (m.result == NavMatch.Result.NONE && old?.fork === k && !NavBus.rerouting) old.match else m)
+        }
+        if (DriveBus.road?.key != old?.key) android.util.Log.i("SpeedCam", "道路圖 " + (DriveBus.road?.let { "${it.fork.road} → ${it.fork.branches.joinToString("｜") { b -> b.label }}，${it.left} 公尺，${it.match.result}" } ?: "收起"))
     }
 
     override fun onProviderDisabled(provider: String) {

@@ -11,12 +11,23 @@ object DriveBus {
     var status = "尚未啟動"
     /** 有有效的 GPS 訊號 */
     var hasFix = false
+    /** 前方道路圖；null = 沒有要顯示的分岔，或設定用 Google 箭頭 */
+    var road: RoadPic? = null
     val listeners = LinkedHashSet<() -> Unit>()
     fun notifyChanged() = listeners.toList().forEach { it() }
 }
 
+/** 目前要顯示的分岔、還有多遠、和 Google 比對的結果 */
+class RoadPic(val fork: Fork, val left: Int, val match: NavMatch.Match) {
+    /** 圖只在這個值改變時才需要重畫 */
+    val key get() = "${fork.id}|${match.result}|${match.branch}"
+}
+
 /** 小卡片現在該顯示哪一種內容 */
 object Card {
+    /** 前方道路圖：排在超速與 300 公尺內的測速點之後，其他都讓給它 */
+    fun road(s: DriveState): RoadPic? = DriveBus.road?.takeIf { !DriveBus.paused && !s.over && !(s.cam != null && s.meters <= 300) }
+
     /** 交流道、匝道、岔路在這個距離內，才取代時速 */
     const val NAV_FROM_M = 2000
 

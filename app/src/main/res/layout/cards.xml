@@ -3,6 +3,18 @@
 
     <TextView android:id="@+id/tvNavHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:minHeight="52dp" android:gravity="center_vertical" android:background="@drawable/chip" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:drawableStart="@drawable/ic_s_fork" android:drawablePadding="12dp" android:text="「走哪條」還沒開啟，按這裡允許讀取 Google 地圖導航" android:textColor="@color/text" android:textSize="14sp" android:visibility="gone" />
 
+    <!-- 前方道路圖：分岔前才出現。圖固定不動，距離與時速寫在上面一列 -->
+    <LinearLayout android:id="@+id/cardFork" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="vertical" android:background="@drawable/fork_card" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/tvForkLeft" style="@style/Big" android:textSize="28sp" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/tvForkNote" android:textColor="#A9C6E8" android:textSize="15sp" android:textStyle="bold" android:layout_width="match_parent" android:layout_height="wrap_content" />
+            </LinearLayout>
+            <TextView android:id="@+id/tvForkSpeed" style="@style/Big" android:textSize="28sp" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </LinearLayout>
+        <ImageView android:id="@+id/imgFork" android:layout_width="match_parent" android:layout_height="wrap_content" android:adjustViewBounds="true" android:contentDescription="前方道路圖" />
+    </LinearLayout>
+
     <LinearLayout android:id="@+id/cardNav" style="@style/Card" android:visibility="gone" android:padding="10dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
             <ImageView android:id="@+id/imgNav" android:layout_width="84dp" android:layout_height="84dp" android:background="@drawable/art_tile" android:importantForAccessibility="no" />

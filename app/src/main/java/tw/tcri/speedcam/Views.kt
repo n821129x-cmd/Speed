@@ -366,7 +366,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
 
     fun set(state: DriveState, hasFix: Boolean, step: NavStep?) {
         s = state; fix = hasFix; flash = !flash
-        nav = step?.takeIf { Card.navFirst(state, it) }
+        nav = step?.takeIf { Card.road(state) == null && Card.navFirst(state, it) }
         requestLayout(); invalidate()
     }
 
@@ -443,7 +443,9 @@ object ArtRenderer {
     /** 依目前狀態選擇內容：交流道、測速、時速；停止提醒或尚未開始時只有時速 */
     fun card(ctx: Context): Bitmap {
         val n = NavBus.step; val s = DriveBus.state
+        val road = if (DriveBus.running && DriveBus.hasFix) Card.road(s) else null
         return when {
+            road != null -> fork(road, N, N, 1f)
             n != null && Card.navFirst(s, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) s.speed else null)
             !DriveBus.running -> speed(null, NAVY)
             !DriveBus.hasFix -> speed(null, if (DriveBus.paused) NAVY else BLUE)
@@ -451,6 +453,40 @@ object ArtRenderer {
             s.cam != null || s.section != null -> alert(s)
             s.passed != null -> passed(s)
             else -> speed(s.speed, BLUE)
+        }
+    }
+
+    private val forkCache = LinkedHashMap<String, Bitmap>()
+
+    /** 前方道路圖。w、h 為設計尺寸，scale 為輸出倍率；同一個分岔只畫一次 */
+    fun fork(r: RoadPic, w: Int, h: Int, scale: Float): Bitmap = forkCache.getOrPut("${r.key}|$w|$h|$scale") {
+        while (forkCache.size >= 6) forkCache.remove(forkCache.keys.first())
+        val same = r.match.result == NavMatch.Result.SAME; val diff = r.match.result == NavMatch.Result.DIFFERENT
+        val b = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
+        val g = Canvas(b); g.scale(scale, scale)
+        for (o in ForkScene(r.fork, w, h, if (same) r.match.branch else -1, if (diff) "和 Google 不同，看路標" else null, ForkScene.RED).build()) op(g, o)
+        b
+    }
+
+    private fun ink(i: Ink) = paint(if (i.solid) i.stops[0].second else Color.BLACK).apply {
+        if (!i.solid) shader = LinearGradient(0f, i.y0, 0f, i.y1, i.stops.map { it.second }.toIntArray(), i.stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
+    }
+
+    private fun op(g: Canvas, o: Op) {
+        when (o) {
+            is Op.Poly -> g.drawPath(Path().apply { moveTo(o.pts[0], o.pts[1]); for (i in 2 until o.pts.size step 2) lineTo(o.pts[i], o.pts[i + 1]); close() }, ink(o.ink))
+            is Op.Box -> {
+                val r = RectF(o.x, o.y, o.x + o.w, o.y + o.h)
+                g.drawRoundRect(r, o.r, o.r, ink(o.ink))
+                o.line?.let { g.drawRoundRect(r, o.r, o.r, paint(it, Paint.Style.STROKE).apply { strokeWidth = o.lineW }) }
+            }
+            is Op.Label -> { val p = small(o.size, o.color); while (p.measureText(o.s) > o.maxW && p.textSize > o.min) p.textSize -= 1; g.centerText(o.s, o.cx, o.cy, p) }
+            is Op.Pill -> {
+                val p = small(o.size, 0xFF1B2432.toInt()); val w = p.measureText(o.s) + 30
+                g.drawRoundRect(RectF(o.cx - w / 2 + 1, o.y + 3, o.cx + w / 2 + 1, o.y + 3 + o.h), o.h / 2, o.h / 2, paint(0x590D1A33))
+                g.drawRoundRect(RectF(o.cx - w / 2, o.y, o.cx + w / 2, o.y + o.h), o.h / 2, o.h / 2, paint(Color.WHITE))
+                g.centerText(o.s, o.cx, o.y + o.h / 2, p)
+            }
         }
     }
 
