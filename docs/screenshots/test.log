@@ -4,23 +4,22 @@ Starting: Intent { cmp=tw.tcri.speedcam/.MainActivity }
 Status: ok
 LaunchState: COLD
 Activity: tw.tcri.speedcam/.MainActivity
-TotalTime: 3358
-WaitTime: 3368
+TotalTime: 5072
+WaitTime: 5100
 Complete
 == 滑動啟動
 第 1 次滑動，位置 47 1814 1033 1993
 已啟動
 == 行車：以 122 km/h 接近國1南向306.1公里（限110）
-      last location=Location[gps 23.166502,120.232050 hAcc=5.0 et=+1m29s994ms alt=10.0 vAcc=0.5 vel=33.90186 sAcc=0.5 bear=0.0 bAcc=30.0 {Bundle[{satellites=0, maxCn0=0, meanCn0=0}]}]
+      last location=Location[gps 23.166203,120.231982 hAcc=5.0 et=+2m1s671ms alt=10.0 vAcc=0.5 vel=33.90186 sAcc=0.5 bear=0.0 bAcc=30.0 {Bundle[{satellites=0, maxCn0=0, meanCn0=0}]}]
       last location=null
 ALERT 前方 450 公尺，測速照相，速限 110
 ALERT 超速，目前 122，速限 110，請減速
 ALERT 150 公尺，測速照相，速限 110
-ALERT 超速，目前 122，速限 110，請減速
 ALERT 已通過測速點
 == 回桌面：懸浮膠囊與媒體卡片
       active=true
-      state=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=129269, actions=1029, custom actions=[Action:mName='道路：AUTO, mIcon=2131230824, mEx
+      state=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=160708, actions=1029, custom actions=[Action:mName='道路：AUTO, mIcon=2131230825, mEx
       metadata: size=5, description=超速，請減速, 國道一號 306K, null
 ALERT 超速，目前 122，速限 110，請減速
 ALERT 超速，目前 122，速限 110，請減速
@@ -32,6 +31,9 @@ ALERT 已通過測速點
 停止後前景服務數: 1
     isForeground=true foregroundId=1 types=00000008 foregrou
 == 示範畫面
+== 前方道路圖：設定選用後，國2 往大湳實際開一段
+道路圖 國道2號 → 國道2號｜18 大湳，765 公尺，NONE
+道路圖 收起
 == 深色、橫式
 == 接上車機自動啟動、拔線自動關閉（假的車機訊號，App 在背景）
 Performing Streamed Install
@@ -39,19 +41,17 @@ Success
 Result: Bundle[{state=0}]
 Result: Bundle[{state=2}]
 --------- beginning of main
-12-29 15:47:03.732  7220  7220 I SpeedCam: 車機已連線
-12-29 15:47:07.673  7220  7220 I SpeedCam: ALERT 前方 50 公尺，避車彎，可能有臨時測速，速限 110
-12-29 15:47:08.276  7220  7220 I SpeedCam: 天氣 晴時多雲 17°・降雨 0%
+12-29 16:17:54.656  7568  7568 I SpeedCam: 車機已連線
 Result: Bundle[{state=0}]
 懸浮權限 ignore：接上前 0、接上後 1、拔線 6 秒 1、拔線 16 秒 0、最近使用清單剩 0
 Result: Bundle[{state=0}]
 Result: Bundle[{state=2}]
 --------- beginning of main
-12-29 15:47:39.873  7439  7439 I SpeedCam: 車機已連線
-12-29 15:47:44.683  7439  7439 I SpeedCam: ALERT 前方 50 公尺，避車彎，可能有臨時測速，速限 110
+12-29 16:18:31.046  7773  7773 I SpeedCam: 車機已連線
 Result: Bundle[{state=0}]
 懸浮權限 allow：接上前 0、接上後 1、拔線 6 秒 1、拔線 16 秒 0、最近使用清單剩 0
 == 天氣
+天氣 陰 17°・降雨 37%
 == 閃退紀錄
 本 App 閃退次數: 0
 == 車機介面測試（同時餵 GPS）
@@ -61,12 +61,11 @@ tw.tcri.speedcam.CarCardTest:.
 tw.tcri.speedcam.CardPicturesTest:.
 tw.tcri.speedcam.MusicPauseTest:.
 
-Time: 37.623
+Time: 39.074
 
 OK (5 tests)
 
 
-天氣 晴時多雲 17°・降雨 0%
 暫停中顯示的時速：[122]，提醒次數：0
 卡片文字 0-未開始｜按 START 開始｜ 
 卡片文字 1-暫停｜提醒已停止｜多雲 24°・降雨 30%
@@ -80,5 +79,8 @@ OK (5 tests)
 卡片文字 9-時速｜沒有測速｜多雲 24°・降雨 30%
 卡片文字 A-區間超速｜請維持 84 以下｜台61線
 卡片文字 B-區間｜區間測速｜台61線
-音樂暫停 5732 毫秒後恢復（聲音模式 0）
-音樂暫停 1329 毫秒後恢復（聲音模式 1）
+卡片文字 C-道路圖｜前方分岔｜國道2號
+卡片文字 D-與Google一致｜Google 也走這條｜國道2號
+卡片文字 E-與Google不同｜和 Google 不同，看路標｜國道2號
+音樂暫停 5705 毫秒後恢復（聲音模式 0）
+音樂暫停 1324 毫秒後恢復（聲音模式 1）
