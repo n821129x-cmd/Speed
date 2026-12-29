@@ -44,7 +44,7 @@ class MainActivity : AppCompatActivity() {
         CarLink.watch(this)
         if (CameraRepo.count == 0) CameraRepo.load(this)
 
-        v<TabsView>(R.id.tabs).onSelect = { showPage(it) }
+        v<TabsView>(R.id.tabs).onSelect = { showPage(it); if (it == 1) ForkNet.get(this) }      // 示範與選項會用到，先在背景載入
         savedInstanceState?.getInt("tab")?.let { v<TabsView>(R.id.tabs).select(it) }
 
         v<SlideView>(R.id.slide).onToggle = { on -> if (on) ensurePermissionsThenStart() else SpeedService.stop(this) }

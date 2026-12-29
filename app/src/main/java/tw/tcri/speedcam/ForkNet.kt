@@ -150,7 +150,7 @@ class ForkNet(text: String) {
             if (one == null && !loading) {
                 loading = true
                 val app = ctx.applicationContext
-                thread { one = try { ForkNet(app.assets.open("forks.txt").use { it.readBytes() }.toString(Charsets.UTF_8)) } catch (e: Exception) { null } }
+                thread { val t0 = System.currentTimeMillis(); one = try { ForkNet(app.assets.open("forks.txt").use { it.readBytes() }.toString(Charsets.UTF_8)) } catch (e: Exception) { null }; android.util.Log.i("SpeedCam", "分岔圖資 ${one?.forks?.size} 個，${System.currentTimeMillis() - t0} 毫秒") }
             }
             return one
         }

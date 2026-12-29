@@ -75,10 +75,10 @@ demo(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; tab 1; find_
 demo demoFixed 06-fixed; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit; demo demoPass 16-passed
 tab 1; shot 10-settings
 
-demo demoRoad 17-road-demo
+tab 1; find_tap demoRoad; sleep 2.5; shot 17-road-demo; sleep 3; shot 17-road-demo2; sleep 4; adb logcat -d -s SpeedCam:* | grep -o "分岔圖資.*" | tail -1 | tee -a $LOG
 say "前方道路圖：設定選用後，國2 往大湳實際開一段"
 adb shell am force-stop $P; adb shell "run-as $P sed -i 's#</map>#<boolean name=\"roadPicture\" value=\"true\" /></map>#' shared_prefs/speedcam.xml"
-adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; tab 1; shot 18-road-setting; tab 0
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; tab 1; find_tap rowRoadNote; sleep 1; shot 18-road-setting; adb shell input swipe 540 700 540 1900 200; adb shell input swipe 540 700 540 1900 200; adb shell input swipe 540 700 540 1900 200; tab 0
 adb logcat -c; read a b <<< "$(python3 -c "print(*open('tools/track_danan.txt').readline().split()[:2])")"; adb emu geo fix $a $b 10 10 48 >/dev/null
 for k in 1 2 3; do read a b c d <<< "$(box slide)"; r=$(( (d-b)/2 )); adb shell input swipe $((a+r)) $((b+r)) $((c-10)) $((b+r)) 600; sleep 2; [ "$(fg)" -gt 0 ] && break; done
 python3 - <<'PY' & F=$!
