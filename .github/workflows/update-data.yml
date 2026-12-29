@@ -5,10 +5,11 @@ on:
     - cron: '17 19 * * 0'     # 每週一 03:17（台灣時間）
   workflow_dispatch:
     inputs:
-      all:
-        description: 連同省道里程與 OpenStreetMap 一起更新（較慢，平時不需要）
-        type: boolean
-        default: false
+      scope:
+        description: 更新範圍（平時選 police 即可）
+        type: choice
+        default: police
+        options: [ police, express, all ]
 
 permissions:
   contents: write
@@ -21,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 下載官方資料
-        run: python3 tools/fetch_data.py ${{ inputs.all && '--all' || '' }}
+        run: python3 tools/fetch_data.py --${{ inputs.scope || 'police' }}
       - name: 整理成 App 用的檔案
         run: python3 tools/build_cameras.py
       - name: 存回專案

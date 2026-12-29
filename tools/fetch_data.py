@@ -22,6 +22,7 @@ OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private
 BBOX = "21.8,118.1,26.5,122.2"
 Q_BAYS = f"""[out:json][timeout:200];(node["highway"="emergency_bay"]({BBOX});way["highway"="emergency_bay"]({BBOX}););out tags center;"""
 Q_ELEVATED = f"""[out:json][timeout:200];way["highway"~"^(motorway|trunk)$"]["bridge"]({BBOX});out tags geom;"""
+Q_EXPRESS = f"""[out:json][timeout:200];way["highway"~"^(trunk|motorway)$"]["ref"~"(^|;)台?(61|62|64|65|66|68|72|74|76|78|82|84|86|88)(甲|乙)?(;|$)"]({BBOX});out tags geom;"""
 Q_MISC = """[out:json][timeout:240];area["ISO3166-1"="TW"][admin_level=2]->.tw;
 node["highway"="milestone"](area.tw);out;
 way["tunnel"]["highway"]["name"~"自強隧道|辛亥隧道|瑪陵|東澳隧道|觀音隧道|谷風隧道|中仁隧道|仁水隧道|草埔"](area.tw);out geom;"""
@@ -66,10 +67,13 @@ if __name__ == "__main__":
     ok = save("npa_7320.csv", get(NPA, relaxed=True), 50_000)
     if not ok:
         sys.exit("警政署資料下載失敗，保留原資料")
+    if "--express" in sys.argv:
+        sys.exit(0 if save("osm_express.json", overpass(Q_EXPRESS), 100_000) else "快速公路線形下載失敗")
     if "--all" not in sys.argv:
         sys.exit(0)
     save("thb_7040.csv", get(THB, relaxed=True), 100_000)
     save("osm_bays.json", overpass(Q_BAYS), 300)
     save("osm_elevated.json", overpass(Q_ELEVATED), 10_000)
+    save("osm_express.json", overpass(Q_EXPRESS), 100_000)
     save("osm_misc.json", overpass(Q_MISC), 300)
     save("osm_motorway.json", overpass(Q_MOTORWAY), 10_000)
