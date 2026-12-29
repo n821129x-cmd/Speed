@@ -206,8 +206,8 @@ class SpeedService : Service(), LocationListener {
         val (state, alerts) = engine.update(
             Fix(now, loc.latitude, loc.longitude, kmh, heading)
         )
-        // 同一秒多個告警時，只播最重要的一個
-        alerts.maxByOrNull {
+        // 同一秒多個告警時，只播最重要的一個；「已通過」的連音一定會響
+        val top = alerts.maxByOrNull {
             when (it) {
                 is Alert.Overspeed -> 5
                 is Alert.SectionEnter -> 4
@@ -216,7 +216,8 @@ class SpeedService : Service(), LocationListener {
                 is Alert.Passed -> 1
                 is Alert.Approach -> if (it.cam.kind == Kind.BAY) 0 else 6
             }
-        }?.let { announcer.play(it) }
+        }
+        if (top != null) announcer.play(top, passed = top !is Alert.Passed && alerts.any { it is Alert.Passed })
 
         DriveBus.state = state
         DriveBus.hasFix = true

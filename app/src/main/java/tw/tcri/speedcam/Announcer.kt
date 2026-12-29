@@ -2,8 +2,6 @@ package tw.tcri.speedcam
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -15,10 +13,6 @@ class Announcer private constructor(ctx: Context) {
 
     private val app = ctx.applicationContext
     val speaker = Speaker(app).also { it.init() }
-    private val tone: ToneGenerator? = try {
-        ToneGenerator(AudioManager.STREAM_MUSIC, 100)
-    } catch (e: RuntimeException) { null }
-
     private var lastBay = 0L
 
     private val vib: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -30,20 +24,15 @@ class Announcer private constructor(ctx: Context) {
     /** 已發出的告警數，測試用 */
     var played = 0; private set
 
-    fun play(a: Alert) {
+    /** passed = 同一秒剛好也通過了測速點：先響通過的連音，再播這個告警 */
+    fun play(a: Alert, passed: Boolean = false) {
         played++
         val mode = Prefs.sound(app)
         val warn = a is Alert.Overspeed || a is Alert.SectionOver
         if (warn && Prefs.vibrate(app)) buzz()
         android.util.Log.i("SpeedCam", "ALERT ${text(a)}")
         if (mode == Prefs.SOUND_OFF) return
-        speaker.holdMusic()
-        when (a) {
-            is Alert.Overspeed -> tone?.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 600)
-            is Alert.SectionOver -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
-            is Alert.Approach -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, if (a.cam.kind == Kind.BAY) 150 else 300)
-            else -> tone?.startTone(ToneGenerator.TONE_PROP_ACK, 200)
-        }
+        speaker.chime(listOfNotNull(Chime.PASSED.takeIf { passed }, Chime.of(a)))
         // 避車彎很密（國5 約每 600 公尺一處），90 秒內只講一次，其餘用短嗶聲
         if (a is Alert.Approach && a.cam.kind == Kind.BAY) {
             val now = android.os.SystemClock.elapsedRealtime()
@@ -56,7 +45,10 @@ class Announcer private constructor(ctx: Context) {
     /** 交流道／岔路語音 */
     fun nav(text: String) {
         android.util.Log.i("SpeedCam", "ALERT 走哪條：$text")
-        if (Prefs.sound(app) == Prefs.SOUND_VOICE) speaker.say(text)
+        val mode = Prefs.sound(app)
+        if (mode == Prefs.SOUND_OFF) return
+        speaker.chime(listOf(Chime.NAV))
+        if (mode == Prefs.SOUND_VOICE) speaker.say(text)
     }
 
     private fun buzz() {
@@ -110,6 +102,10 @@ object Prefs {
     /** 語音＋提示音／只有提示音／靜音 */
     fun sound(c: Context) = sp(c).getInt("sound", SOUND_VOICE)
     fun setSound(c: Context, v: Int) = put(c, "sound", v)
+    /** 提示音大小：小、中、大 */
+    fun volume(c: Context) = sp(c).getInt("volume", 2).coerceIn(0, 2)
+    fun setVolume(c: Context, v: Int) = put(c, "volume", v)
+    fun gain(c: Context) = floatArrayOf(0.15f, 0.4f, 1f)[volume(c)]
     /** 提前幾公尺提醒，0 = 依車速 */
     fun distance(c: Context) = sp(c).getInt("distance", 500)
     fun setDistance(c: Context, v: Int) = put(c, "distance", v)

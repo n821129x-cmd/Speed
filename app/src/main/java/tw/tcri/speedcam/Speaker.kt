@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -20,7 +22,7 @@ import java.util.Locale
  * 找不到或初始化失敗時，自動退回系統預設引擎。
  *
  * 音訊屬性設為 USAGE_ASSISTANCE_NAVIGATION_GUIDANCE，行為與導航語音一致：
- * 播報時只會把音樂「壓低」而不是整首停掉，藍牙車機也會走導航聲道。
+ * 車機會走導航聲道。提示音也走同一個聲道，音量才會一致。
  */
 class Speaker(private val ctx: Context) {
 
@@ -126,12 +128,45 @@ class Speaker(private val ctx: Context) {
         if (pending <= 0 && held) { audio.abandonAudioFocusRequest(focus); held = false }
     }
 
-    /** 提示音與語音開始前呼叫；沒有語音時約 1.5 秒後自動釋放 */
-    fun holdMusic() {
+    /** 提示音與語音開始前呼叫；沒有語音時，ms 毫秒後自動釋放 */
+    private fun holdMusic(ms: Long) {
         main.removeCallbacks(release)
         if (!held) held = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        main.postDelayed(release, 1500)
+        main.postDelayed(release, ms)
     }
+
+    // ---------- 提示音 ----------
+
+    private var track: AudioTrack? = null
+    private var chimeEnds = 0L
+
+    /** 依序播放提示音，和語音走同一個導航聲道。前一個還沒響完就排在後面；超速警告直接插隊 */
+    fun chime(list: List<Chime>) {
+        if (list.isEmpty()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val wait = if (Chime.OVER in list) 0L else maxOf(0L, chimeEnds - now)
+        if (wait == 0L) dropTrack()
+        val gain = Prefs.gain(ctx)
+        val parts = listOf(ShortArray((wait * Chime.RATE / 1000).toInt())) + list.map { it.pcm(gain) }
+        val pcm = ShortArray(parts.sumOf { it.size })
+        var i = 0
+        for (p in parts) { p.copyInto(pcm, i); i += p.size }
+        val ms = pcm.size * 1000L / Chime.RATE
+        holdMusic(ms + 500)
+        try {
+            val t = AudioTrack.Builder().setAudioAttributes(attrs)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(Chime.RATE)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
+            t.write(pcm, 0, pcm.size)
+            t.play()
+            track = t
+            main.postDelayed({ if (track === t) track = null; runCatching { t.release() } }, ms + 1000)
+            chimeEnds = now + ms
+        } catch (e: Exception) { android.util.Log.w("SpeedCam", "提示音播放失敗", e) }
+    }
+
+    private fun dropTrack() { track?.let { runCatching { it.pause(); it.flush() } }; track = null }
 
     private fun finished() = main.post {
         pending = maxOf(0, pending - 1)
@@ -142,18 +177,22 @@ class Speaker(private val ctx: Context) {
     /** urgent = true 會插隊蓋掉正在播的內容（超速警告用） */
     fun say(text: String, urgent: Boolean = false) {
         if (!ready) return
-        holdMusic()
+        // 等提示音響完再開口，兩個聲音才不會疊在一起
+        val wait = maxOf(0L, chimeEnds - android.os.SystemClock.elapsedRealtime())
+        holdMusic(wait + 1500)
+        var mode = if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        if (wait > 0) {
+            pending++
+            if (tts?.playSilentUtterance(wait, mode, "w${System.nanoTime()}") != TextToSpeech.SUCCESS) finished()
+            mode = TextToSpeech.QUEUE_ADD
+        }
         pending++
-        val r = tts?.speak(
-            text,
-            if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
-            null,
-            "u${System.nanoTime()}"
-        )
+        val r = tts?.speak(text, mode, null, "u${System.nanoTime()}")
         if (r != TextToSpeech.SUCCESS) finished()
     }
 
     fun shutdown() {
+        dropTrack()
         tts?.stop(); tts?.shutdown(); tts = null; ready = false
     }
 

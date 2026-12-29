@@ -56,6 +56,9 @@ class MainActivity : AppCompatActivity() {
             Prefs.setDistance(this, dist[it]); showNotes()
         }
         v<TabsView>(R.id.segSound).setup(listOf("語音", "嗶聲", "靜音"), Prefs.sound(this)) { Prefs.setSound(this, it); showNotes(); CarSession.publish(this) }
+        v<TabsView>(R.id.segVolume).setup(listOf("小", "中", "大"), Prefs.volume(this)) {
+            Prefs.setVolume(this, it); Announcer.get(this).speaker.chime(listOf(Chime.APPROACH))      // 選了就試聽
+        }
         v<TabsView>(R.id.segLevel).setup(AlertEngine.Level.values().map { it.label }, Prefs.level(this).ordinal) { Prefs.setLevel(this, it); CarSession.publish(this) }
         bindSwitch(R.id.rowVibrate, R.id.swVibrate, Prefs.vibrate(this)) { Prefs.setVibrate(this, it) }
         bindSwitch(R.id.rowNavVoice, R.id.swNavVoice, Prefs.navVoice(this)) { Prefs.setNavVoice(this, it) }
@@ -156,7 +159,7 @@ class MainActivity : AppCompatActivity() {
         v<View>(R.id.tvNavHint).visibility = if (NavListener.enabled(this)) View.GONE else View.VISIBLE
         val d = Prefs.distance(this)
         note(R.id.rowDistanceNote, if (d == 0) "依車速調整：時速 60 約 480 公尺，100 約 800 公尺" else "前方 $d 公尺開始提醒")
-        note(R.id.rowSoundNote, listOf("提示音加語音，播報時音樂自動暫停", "只有提示音，響的時候音樂暫停", "完全不出聲，只看畫面")[Prefs.sound(this)])
+        note(R.id.rowSoundNote, listOf("提示音加語音，播報時音樂自動暫停", "只有提示音，每種狀況聲音不同", "完全不出聲，只看畫面")[Prefs.sound(this)])
         note(R.id.rowNavNote, if (NavListener.enabled(this)) "已允許，Google 地圖導航時自動顯示" else "未允許，按這裡開啟「測速提醒」的通知存取")
         v<SwitchCompat>(R.id.swOverlay).isChecked = Prefs.island(this)      // 可能剛從膠囊上關掉
         note(R.id.rowOverlayNote, when {

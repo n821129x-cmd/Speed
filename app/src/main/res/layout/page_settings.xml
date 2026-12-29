@@ -20,6 +20,14 @@
 
         </LinearLayout>
         <tw.tcri.speedcam.TabsView android:id="@+id/segSound" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_test" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="提示音大小" />
+                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="點選後會試聽一次；整體音量請用手機或車機調整" />
+            </LinearLayout>
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segVolume" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         <LinearLayout android:id="@+id/rowVibrate" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_vibrate" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
@@ -74,10 +82,10 @@
         <LinearLayout android:id="@+id/rowNavVoice" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_sound" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
-                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="交流道語音" />
-                <TextView android:id="@+id/rowNavVoiceNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="2 公里、800、300 公尺各講一次" />
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="交流道提醒聲" />
+                <TextView android:id="@+id/rowNavVoiceNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="2 公里、800、300 公尺各提醒一次" />
             </LinearLayout>
-            <androidx.appcompat.widget.SwitchCompat android:id="@+id/swNavVoice" android:layout_width="wrap_content" android:layout_height="48dp" android:contentDescription="交流道語音" />
+            <androidx.appcompat.widget.SwitchCompat android:id="@+id/swNavVoice" android:layout_width="wrap_content" android:layout_height="48dp" android:contentDescription="交流道提醒聲" />
         </LinearLayout>
         <LinearLayout android:id="@+id/rowLog" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_log" android:importantForAccessibility="no" />
