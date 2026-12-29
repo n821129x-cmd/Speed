@@ -19,6 +19,7 @@ class CarMediaService : MediaBrowserService() {
 
     override fun onCreate() {
         super.onCreate()
+        CarLink.watch(this)
         sessionToken = CarSession.get(this).sessionToken
         CarSession.publish(this)
     }
@@ -67,7 +68,6 @@ object CarSession {
             session = s
             s.setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    Prefs.setCarAlerts(app, true)
                     if (DriveBus.running) { SpeedService.setPaused(false); return }
                     if (!SpeedService.canStart(app)) {
                         error(app, "請在手機開啟測速提醒並滑動啟動；要從車機啟動，請把定位改為「一律允許」")
@@ -82,7 +82,6 @@ object CarSession {
                 override fun onPause() = onStop()
 
                 override fun onStop() {
-                    Prefs.setCarAlerts(app, false)
                     if (DriveBus.running) SpeedService.setPaused(true)
                 }
                 override fun onCustomAction(action: String, extras: Bundle?) {
@@ -98,17 +97,19 @@ object CarSession {
         }
     }
 
-    /**
-     * 連上車機就直接顯示時速，不必先按播放；提醒開或關沿用上次的選擇。
-     * 系統不允許從背景啟動時，維持等待，由使用者按播放。
-     */
+    /** 連上車機就自動開始提醒，不必先按 START。系統不允許從背景啟動時，在手機上留一則通知，點一下即可啟動 */
     fun autoStart(ctx: Context) {
-        if (DriveBus.running || !SpeedService.canStart(ctx)) return
+        if (!Prefs.carAuto(ctx) || DriveBus.running) return
+        if (!SpeedService.canStart(ctx)) { SpeedService.askToOpen(ctx); return }
         try {
             SpeedService.fromCar = !DriveBus.appVisible
-            DriveBus.paused = !Prefs.carAlerts(ctx)
+            DriveBus.paused = false
             SpeedService.start(ctx.applicationContext)
-        } catch (e: Exception) { DriveBus.paused = false; SpeedService.fromCar = false }
+        } catch (e: Exception) {
+            android.util.Log.w("SpeedCam", "無法從背景啟動", e)
+            SpeedService.fromCar = false
+            SpeedService.askToOpen(ctx)
+        }
     }
 
     /** 主按鈕由 Android Auto 繪製：只宣告「停止」不宣告「暫停」，進行中就會是 ■ 而不是 ❚❚ */

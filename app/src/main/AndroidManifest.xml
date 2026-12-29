@@ -20,6 +20,9 @@
         </intent>
         <package android:name="com.google.android.tts" />
         <package android:name="com.google.android.apps.maps" />
+        <!-- 偵測 Android Auto 是否連線 -->
+        <package android:name="com.google.android.projection.gearhead" />
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
 
     <uses-feature android:name="android.hardware.location.gps" android:required="true" />
@@ -45,16 +48,6 @@
             android:name=".SpeedService"
             android:exported="false"
             android:foregroundServiceType="location" />
-
-        <activity
-            android:name=".MiniActivity"
-            android:exported="false"
-            android:supportsPictureInPicture="true"
-            android:resizeableActivity="true"
-            android:launchMode="singleTask"
-            android:taskAffinity=".mini"
-            android:excludeFromRecents="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
 
         <!-- 走哪條：只處理 Google 地圖的導航通知 -->
         <service

@@ -332,7 +332,7 @@ class TabsView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
     }
 }
 
-/** 懸浮窗：平時是小膠囊，接近測速點時變長 */
+/** 懸浮膠囊：接近測速點時變長；點一下展開「開啟 App」和「關閉」 */
 class IslandView(ctx: Context) : UiView(ctx, null) {
     private var s = DriveState(); private var fix = false
     private var flash = false
@@ -343,6 +343,26 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
     private val hh = 60 * dp
 
     private var nav: NavStep? = null
+
+    private var menu = false
+    var touchX = 0f
+    private val collapse = Runnable { menu = false; requestLayout(); invalidate() }
+    private val btnW = 78 * dp
+    private val btn = paint(Color.WHITE)
+    private val bt = paint(Color.WHITE).apply { typeface = BOLD; textSize = 15 * dp }
+
+    init { contentDescription = "測速提醒膠囊，點一下可開啟 App 或關閉" }
+
+    /** 回傳按到什麼；第一次點只展開選單，5 秒沒動作就收回 */
+    fun tap(): Int {
+        removeCallbacks(collapse)
+        if (!menu) { menu = true; requestLayout(); invalidate(); postDelayed(collapse, 5000); return NONE }
+        val x = touchX - hh - 6 * dp
+        collapse.run()
+        return if (x < 0) NONE else if (x < btnW + 4 * dp) OPEN else CLOSE
+    }
+
+    companion object { const val NONE = 0; const val OPEN = 1; const val CLOSE = 2 }
 
     fun set(state: DriveState, hasFix: Boolean, step: NavStep?) {
         s = state; fix = hasFix; flash = !flash
@@ -360,6 +380,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
     }
 
     override fun onMeasure(w: Int, h: Int) {
+        if (menu) { setMeasuredDimension((hh + 6 * dp + btnW * 2 + 8 * dp + 10 * dp).toInt(), hh.toInt()); return }
         val l = lines()
         var ww = hh + 44 * dp
         if (l != null) {
@@ -378,6 +399,15 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
         val t = if (fix) "${s.speed}" else "--"
         num.textSize = if (t.length > 2) 20 * dp else 25 * dp
         g.centerText(t, r, r, num)
+        if (menu) {
+            listOf("開啟 App" to 0xFF4A413C.toInt(), "關閉" to CRIMSON).forEachIndexed { i, (label, c) ->
+                val x = hh + 6 * dp + i * (btnW + 8 * dp)
+                btn.color = c
+                g.drawRoundRect(RectF(x, 8 * dp, x + btnW, hh - 8 * dp), 22 * dp, 22 * dp, btn)
+                g.centerText(label, x + btnW / 2, r, bt)
+            }
+            return
+        }
         val l = lines()
         t2.textAlign = Paint.Align.LEFT; t1.textAlign = Paint.Align.LEFT
         if (l == null) { g.drawText("km/h", hh, r + 4 * dp, t2); return }

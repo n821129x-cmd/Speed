@@ -28,6 +28,7 @@ class SpeedService : Service(), LocationListener {
 
     companion object {
         private const val CH_ID = "speedcam"
+        private const val CH_ASK = "car"
         private const val ACTION_STOP = "tw.tcri.speedcam.STOP"
         private const val GPS_LOST_MS = 5000L
 
@@ -52,21 +53,24 @@ class SpeedService : Service(), LocationListener {
         /** 由車機啟動；車機中斷連線後自動停止 */
         var fromCar = false
 
-        private const val CAR_LOST_MS = 60_000L
+        /** 設定頁或膠囊上的開關改變時呼叫 */
+        fun refreshIsland() { instance?.run { if (Prefs.island(this)) showIsland() else hideIsland() } }
+
+        /** 自動啟動被系統擋下時，留一則通知讓使用者點一下 */
+        fun askToOpen(ctx: Context) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CH_ASK, "車機連線提示", NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.START, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+            nm.notify(2, Notification.Builder(ctx, CH_ASK).setSmallIcon(R.drawable.ic_camera).setAutoCancel(true)
+                .setContentTitle("車機已連線，點這裡啟動測速提醒")
+                .setContentText("把定位改為「一律允許」，下次就會自動啟動").setContentIntent(open).build())
+        }
+
         private const val PAUSED_IDLE_MS = 10 * 60_000L
     }
 
     private var movedAt = 0L
-    private var carConnected = false
-    private val car by lazy { androidx.car.app.connection.CarConnection(applicationContext).type }
-    private val stopAfterCar = Runnable { stopSelf() }
-    private val onCar = androidx.lifecycle.Observer<Int> { t ->
-        val on = t != null && t != androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED
-        handler.removeCallbacks(stopAfterCar)
-        // 無線連線偶爾會瞬斷，等一分鐘再停
-        if (carConnected && !on && (fromCar || DriveBus.paused)) handler.postDelayed(stopAfterCar, CAR_LOST_MS)
-        carConnected = on
-    }
 
     private fun onPausedChanged() {
         engine.reset()
@@ -85,7 +89,7 @@ class SpeedService : Service(), LocationListener {
     private var island: IslandView? = null
     private val redrawIsland: () -> Unit = {
         island?.let {
-            it.visibility = if (DriveBus.appVisible || DriveBus.miniVisible) android.view.View.GONE else android.view.View.VISIBLE   // 不重複顯示
+            it.visibility = if (DriveBus.appVisible) android.view.View.GONE else android.view.View.VISIBLE   // 不重複顯示
             it.set(DriveBus.state, DriveBus.hasFix, NavBus.step)
         }
     }
@@ -105,7 +109,7 @@ class SpeedService : Service(), LocationListener {
         )
         instance = this
         movedAt = android.os.SystemClock.elapsedRealtime()
-        try { car.observeForever(onCar) } catch (_: Exception) {}
+        CarLink.watch(this)
         CameraRepo.load(this)
         CameraRepo.autoUpdate(this)
         RoadNet.get(this)   // 先在背景載入國道線形
@@ -139,14 +143,11 @@ class SpeedService : Service(), LocationListener {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        try { car.removeObserver(onCar) } catch (_: Exception) {}
         instance = null
         fromCar = false
         DriveBus.paused = false
         try { lm.removeUpdates(this) } catch (_: Exception) {}
-        DriveBus.listeners.remove(redrawIsland)
-        island?.let { runCatching { wm?.removeView(it) } }
-        island = null
+        hideIsland()
         DriveBus.running = false
         DriveBus.hasFix = false
         DriveBus.state = DriveState()
@@ -165,7 +166,7 @@ class SpeedService : Service(), LocationListener {
                 publish()
             }
             // 暫停中、沒連車機又停著不動：自動結束，避免一直耗電
-            if (DriveBus.paused && !carConnected && android.os.SystemClock.elapsedRealtime() - movedAt > PAUSED_IDLE_MS) {
+            if (DriveBus.paused && !CarLink.connected && android.os.SystemClock.elapsedRealtime() - movedAt > PAUSED_IDLE_MS) {
                 stopSelf()
                 return
             }
@@ -235,7 +236,12 @@ class SpeedService : Service(), LocationListener {
     private fun publish() {
         DriveBus.notifyChanged()
         CarSession.publish(this)
-        val t = (if (DriveBus.hasFix) "${DriveBus.state.speed} km/h　" else "") + Texts.line(DriveBus.state, DriveBus.hasFix)
+        // 通知只寫狀態，不寫時速：每秒更新會讓通知一直往上跳
+        val t = when {
+            DriveBus.paused -> "提醒已停止，只顯示時速"
+            !DriveBus.hasFix -> "等待 GPS 訊號"
+            else -> "偵測中，前方有測速會提醒"
+        }
         if (t != lastNote) {
             lastNote = t
             getSystemService(NotificationManager::class.java).notify(1, buildNotification(t))
@@ -245,7 +251,7 @@ class SpeedService : Service(), LocationListener {
     // ---------- 懸浮窗 ----------
 
     private fun showIsland() {
-        if (island != null || !Settings.canDrawOverlays(this)) return
+        if (island != null || !Prefs.island(this) || !Settings.canDrawOverlays(this)) return
         val w = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val v = IslandView(this)
         val lp = WindowManager.LayoutParams(
@@ -264,18 +270,33 @@ class SpeedService : Service(), LocationListener {
                     lp.y = dy + (e.rawY - ty).toInt()
                     if (island != null) w.updateViewLayout(v, lp)
                 }
-                MotionEvent.ACTION_UP -> if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) view.performClick()
+                MotionEvent.ACTION_UP -> if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) { v.touchX = e.x; view.performClick() }
             }
             true
         }
+        // 點一下展開「開啟 App／關閉」；再點選其中一個
         v.setOnClickListener {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            when (v.tap()) {
+                IslandView.OPEN -> startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                IslandView.CLOSE -> {
+                    Prefs.setIsland(this, false)
+                    hideIsland()
+                    DriveBus.notifyChanged()
+                    android.widget.Toast.makeText(this, "懸浮膠囊已關閉，可到 App 設定再打開", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
         }
         try { w.addView(v, lp) } catch (e: Exception) { return }
         wm = w
         island = v
         DriveBus.listeners.add(redrawIsland)
         redrawIsland()
+    }
+
+    private fun hideIsland() {
+        DriveBus.listeners.remove(redrawIsland)
+        island?.let { runCatching { wm?.removeView(it) } }
+        island = null
     }
 
     // ---------- 通知 ----------
@@ -292,6 +313,8 @@ class SpeedService : Service(), LocationListener {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_SERVICE)
             .addAction(Notification.Action.Builder(null, "停止", stop).build())
             .build()
     }

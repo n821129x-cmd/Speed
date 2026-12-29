@@ -1,5 +1,5 @@
 #!/bin/bash
-# 在模擬器安裝 App，餵入國1南向的行車軌跡，檢查服務、告警、小視窗與媒體卡片
+# 在模擬器安裝 App，餵入國1南向的行車軌跡，檢查服務、告警、懸浮膠囊與媒體卡片
 exec </dev/null
 P=tw.tcri.speedcam; O=docs/screenshots; mkdir -p $O; LOG=$O/test.log; : > $LOG
 which convert >/dev/null || sudo apt-get install -qq -y imagemagick >/dev/null
@@ -57,10 +57,11 @@ adb logcat -c; adb shell input keyevent HOME; feed -26 4 & F=$!
 sleep 17; shot 04-island; adb shell dumpsys media_session | grep -A14 "SpeedCam" | grep -E "active=|state=|description" | cut -c1-180 | tee -a $LOG
 wait $F; alerts | tee -a $LOG
 
-say "小視窗"
-adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; tab 1; find_tap rowPip; sleep 4
-feed -26 4 & F=$!; sleep 17; shot 05-pip; wait $F
-adb shell dumpsys activity activities | grep -m2 -E "mWindowingMode=pinned|windowingMode=pinned" | cut -c1-120 | tee -a $LOG
+say "懸浮膠囊：點一下展開，再按關閉"
+adb logcat -b events -c; feed -26 4 & F=$!
+sleep 4; adb shell input tap 110 318; sleep 1; shot 05-island-menu; adb shell input tap 533 318; sleep 1; shot 05-island-closed
+echo "膠囊開關設定：$(adb shell run-as $P cat shared_prefs/speedcam.xml | grep -o 'island" value="[a-z]*')" | tee -a $LOG
+wait $F; echo "行車 30 秒內通知更新次數：$(adb logcat -b events -d | grep notification_enqueue | grep -c $P)" | tee -a $LOG
 
 say "從車機停止與啟動（App 在背景）"
 adb shell am force-stop com.google.android.apps.maps; adb shell input keyevent HOME; sleep 1
@@ -79,7 +80,7 @@ adb shell settings put system user_rotation 0; adb shell cmd uimode night no; sl
 
 if [ "$NAV" = true ]; then
 say "走哪條：以 Google 地圖實際導航國1南向 → 台南"
-adb shell am start -n $P/.MainActivity >/dev/null; sleep 4       # 收起小視窗
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 4
 adb shell appops set $P SYSTEM_ALERT_WINDOW ignore
 adb shell cmd notification allow_listener $P/$P.NavListener
 adb shell cmd locale set-app-locales com.google.android.apps.maps --locales zh-TW
@@ -113,13 +114,24 @@ alerts | tee -a $LOG
 kill $F 2>/dev/null
 fi
 
+say "接上車機自動啟動、拔線自動關閉（假的車機訊號，App 在背景）"
+gradle assembleDebugAndroidTest --no-daemon -q 2>&1 | grep -E "e: |error|FAILED" | cut -c1-300 | tee -a $LOG
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >> $LOG
+car(){ adb shell content call --uri content://androidx.car.app.connection --method set --arg $1 | cut -c1-80 >> $LOG; adb shell am broadcast -a androidx.car.app.connection.action.CAR_CONNECTION_UPDATED >/dev/null; }
+adb shell cmd notification allow_listener $P/$P.NavListener
+for ov in ignore allow; do
+  adb shell appops set $P SYSTEM_ALERT_WINDOW $ov; adb shell am force-stop $P; car 0
+  adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; adb shell input keyevent HOME; sleep 8; adb logcat -c
+  a=$(fg); car 2; sleep 5; b=$(fg); adb logcat -d -s SpeedCam:* | cut -c1-200 | tail -5 >> $LOG
+  car 0; sleep 6; c=$(fg); sleep 10; d=$(fg)
+  echo "懸浮權限 $ov：接上前 $a、接上後 $b、拔線 6 秒 $c、拔線 16 秒 $d、最近使用清單剩 $(adb shell dumpsys activity recents | grep -c "Recent #.*$P")" | tee -a $LOG
+done
+
 say "閃退紀錄"
 adb logcat -d -b crash | grep -A12 "$P" | tee -a $LOG
 echo "本 App 閃退次數: $(adb logcat -d -b crash | grep -c "Process: $P")" | tee -a $LOG
 say "車機介面測試（同時餵 GPS）"
 adb shell am force-stop $P; adb logcat -c
-gradle assembleDebugAndroidTest --no-daemon -q 2>&1 | grep -E "e: |error|FAILED" | cut -c1-300 | tee -a $LOG
-adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >> $LOG
 feed -26 90 & F=$!
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | grep -vE "^\s+at (org\.junit|java|android|androidx)" | cut -c1-300 | tee -a $LOG
 kill $F 2>/dev/null

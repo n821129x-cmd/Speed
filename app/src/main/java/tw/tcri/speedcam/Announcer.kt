@@ -125,9 +125,12 @@ object Prefs {
     fun setVibrate(c: Context, v: Boolean) = put(c, "vibrate", v)
     fun bay(c: Context) = sp(c).getBoolean("bay", true)
     fun setBay(c: Context, v: Boolean) = put(c, "bay", v)
-    /** 車機上次是播放（提醒開）還是暫停（只顯示時速） */
-    fun carAlerts(c: Context) = sp(c).getBoolean("carAlerts", false)
-    fun setCarAlerts(c: Context, v: Boolean) = put(c, "carAlerts", v)
+    /** 連上車機自動啟動、拔線自動關閉 */
+    fun carAuto(c: Context) = sp(c).getBoolean("carAuto", true)
+    fun setCarAuto(c: Context, v: Boolean) = put(c, "carAuto", v)
+    /** 懸浮膠囊 */
+    fun island(c: Context) = sp(c).getBoolean("island", true)
+    fun setIsland(c: Context, v: Boolean) = put(c, "island", v)
     fun navVoice(c: Context) = sp(c).getBoolean("navVoice", true)
     fun setNavVoice(c: Context, v: Boolean) = put(c, "navVoice", v)
     /** Google 語音的聲音名稱；空字串 = 預設（Google 小姐） */

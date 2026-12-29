@@ -98,6 +98,38 @@ class AlertEngineTest {
         assertEquals(0, r.sumOf { it.third.size })
     }
 
+    /** 旁邊或橫向道路的測速（偏離 150～350 公尺）不可以跳出來又消失 */
+    @Test fun neighbourRoadCameraNeverFlashes() {
+        for (side in listOf(150, 200, 280, 350)) for (s in listOf(-1, 1)) {
+            val p = move(24.0 to 121.0, 90.0 * s, side.toDouble())
+            val c = cam(Kind.FIXED, p.first, p.second, 50, null)
+            val r = drive(AlertEngine { _, _ -> listOf(c) }.apply { warnFixed = 500 }, listOf(23.985 to 121.0, 24.015 to 121.0), { 55.0 })
+            assertEquals("偏離 $side", 0, r.count { it.second.cam != null })
+        }
+    }
+
+    /** GPS 飄移、方位亂跳、偶爾差很多時，同一支測速點只能出現一次，中間不可消失 */
+    @Test fun noisyGpsDoesNotBlink() {
+        val c = cam(Kind.FIXED, 24.0, 121.0, 60, 0f)
+        for (seed in 1..40) {
+            val rnd = java.util.Random(seed.toLong())
+            val e = AlertEngine { _, _ -> listOf(c) }.apply { warnFixed = 500 }
+            var t = 0L; var x = 0.0; var shows = 0; var on = false; var said = 0; var ex = 0.0
+            val a = move(24.0 to 121.0, 180.0, 900.0)
+            while (x < 890) {
+                ex = ex * 0.9 + rnd.nextGaussian() * 4
+                val p = move(move(a, 0.0, x), 90.0, ex)
+                val h = (rnd.nextGaussian() * 8 + (if (rnd.nextInt(12) == 0) 75 else 0) + 360) % 360      // 偶爾整個偏掉
+                val (s, al) = e.update(Fix(t, p.first, p.second, 60.0, h))
+                said += al.count { it is Alert.Approach }
+                if (s.cam != null && !on) shows++
+                on = s.cam != null
+                t += 1000; x += 60 / 3.6
+            }
+            assertEquals("seed $seed", 1, shows); assertEquals(1, said)
+        }
+    }
+
     @Test fun sectionAverageAndAdvice() {
         val a = 24.0 to 120.5; val b = move(a, 0.0, 6000.0)
         val c = cam(Kind.SECTION, a.first, a.second, 90, 0f, end = b, len = 6000)

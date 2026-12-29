@@ -25,6 +25,7 @@ class NavListener : NotificationListenerService() {
     private var activeKey: String? = null
 
     override fun onListenerConnected() {
+        CarLink.watch(this)      // 通知存取開著時系統會讓它常駐，正好用來等車機連線
         try { activeNotifications?.forEach { onNotificationPosted(it) } } catch (_: Exception) {}
     }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 測試用：假裝是 Android Auto，回報車機有沒有連線 -->
+        <provider
+            android:name="tw.tcri.speedcam.fake.FakeCar"
+            android:authorities="androidx.car.app.connection"
+            android:exported="true" />
+    </application>
+</manifest>

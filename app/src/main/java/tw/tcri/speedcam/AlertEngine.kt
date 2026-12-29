@@ -61,6 +61,13 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         const val MAX_WARN_M = 1000.0
         private const val ENTER_RADIUS_M = 45.0
         const val PASSED_SHOW_MS = 4_000L
+        private const val HOLD_MS = 3_000L
+        /** 首次出現時，容許偏離車頭方向的橫向距離：45 公尺＋距離的 6% */
+        private const val SIDE_A = 45.0
+        private const val SIDE_B = 0.06
+        /** 很近時放寬：官方座標有些標在路旁幾十公尺外 */
+        private const val NEAR_M = 160.0
+        private const val NEAR_SIDE = 80.0
     }
 
     enum class Level(val label: String) { AUTO("自動"), UP("高架"), GROUND("平面") }
@@ -102,6 +109,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         alerted.clear(); prevStartDist.clear()
         sec = null; last = null; overActive = false
         ahead = null; passed = null; sense.reset(); onNet.clear()
+        tracks.clear(); shown = null
     }
 
     fun warnDistance(kmh: Double) = warnFixed?.toDouble() ?: min(MAX_WARN_M, max(MIN_WARN_M, kmh * 8.0))
@@ -124,20 +132,26 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
 
         var best: Cam? = null
         var bestD = Double.MAX_VALUE
+        val seen = HashSet<String>()
         for (c in near(f.lat, f.lon)) {
             if (c.kind == Kind.BAY && !bayEnabled) continue
-            if (c.id == sec?.id || !levelOk(c, f)) continue
+            if (c.id == sec?.id) continue
+            val level = levelOk(c, f)
             val d = Geo.distance(f.lat, f.lon, c.lat, c.lon)
-            if (c.kind == Kind.SECTION && sec == null) tryEnter(c, d, f, out)
-            if (d > warn || !isAhead(c, d, f)) continue
-            // 固定式與區間優先於避車彎
+            if (level && c.kind == Kind.SECTION && sec == null) tryEnter(c, d, f, out)
+            if (d > warn * 1.3) continue
+            if (!steady(c, d, f, level, warn)) continue
+            seen.add(c.id)
+            // 固定式與區間優先於避車彎；距離差不多時維持原本那一支，不跳來跳去
             val better = when {
                 best == null -> true
                 (best.kind == Kind.BAY) != (c.kind == Kind.BAY) -> best.kind == Kind.BAY
-                else -> d < bestD
+                else -> d - (if (c.id == shown) 30 else 0) < bestD - (if (best.id == shown) 30 else 0)
             }
             if (better) { best = c; bestD = d }
         }
+        tracks.keys.retainAll { it in seen || f.timeMs - tracks.getValue(it).okAt <= HOLD_MS }
+        shown = best?.id
 
         // 通過固定測速點：最近時在 45 公尺內，而且已經落到車尾後方
         ahead?.let { a ->
@@ -209,15 +223,42 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         }
     }
 
+    private class Track(val since: Long, var okAt: Long, var on: Boolean = false)
+    private val tracks = HashMap<String, Track>()
+    private var shown: String? = null
+
+    /**
+     * 要不要顯示這個測速點。分兩段，避免跳出來一下又消失：
+     *   出現：要確定在自己這條路上（偏離車頭方向不多），而且連續兩次定位都成立。
+     *   維持：放寬條件；短暫不成立（GPS 飄移、轉彎）先保留 3 秒，確定不是才收掉。
+     */
+    private fun steady(c: Cam, d: Double, f: Fix, level: Boolean, warn: Double): Boolean {
+        val t = tracks[c.id]
+        if (t != null && t.on) {
+            if (level && isAhead(c, d, f, loose = true)) { t.okAt = f.timeMs; return true }
+            val behind = f.heading != null && Geo.angleDiff(f.heading, Geo.bearing(f.lat, f.lon, c.lat, c.lon)) > 100
+            return !behind && f.timeMs - t.okAt <= HOLD_MS
+        }
+        // 進入提醒距離前兩秒就先開始確認，才不會因為要確認而晚提醒
+        if (d > warn + f.kmh / 3.6 * 2.2 || !level || !isAhead(c, d, f, loose = false)) { tracks.remove(c.id); return false }
+        if (t == null) tracks[c.id] = Track(f.timeMs, f.timeMs) else t.okAt = f.timeMs
+        val k = tracks.getValue(c.id)
+        // 已經很近才看到（轉彎後）就不等第二次
+        if (d > warn || (k.since == f.timeMs && d > 200)) return false
+        k.on = true
+        return true
+    }
+
     /** 測速點在車頭前方，且取締方向與行進方向一致 */
-    private fun isAhead(c: Cam, d: Double, f: Fix): Boolean {
+    private fun isAhead(c: Cam, d: Double, f: Fix, loose: Boolean): Boolean {
         val h = f.heading ?: return d < 150
         if (!directionOk(c, h)) return false
         if (d <= 30) return true
         val off = Geo.angleDiff(h, Geo.bearing(f.lat, f.lon, c.lat, c.lon))
         if (off > 60) return false
-        // 橫向偏移太大通常是旁邊的平行道路
-        return d * sin(Math.toRadians(off)) <= 60 + 0.45 * d
+        // 橫向偏移大的是旁邊的平行道路或橫向道路
+        return d * sin(Math.toRadians(off)) <=
+                if (loose) 60 + 0.45 * d else max(SIDE_A + SIDE_B * d, if (d <= NEAR_M) NEAR_SIDE else 0.0)
     }
 
     private fun directionOk(c: Cam, h: Double) =

@@ -3,6 +3,8 @@ package tw.tcri.speedcam
 import android.Manifest
 import android.animation.ObjectAnimator
 import android.content.Context
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -29,7 +31,6 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var demoUntil = 0L
-    private var miniOpenedAt = 0L
     private var ringingFor: String? = null
 
     private val redraw: () -> Unit = { render() }
@@ -39,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        CarLink.watch(this)
         if (CameraRepo.count == 0) CameraRepo.load(this)
 
         v<TabsView>(R.id.tabs).onSelect = { showPage(it) }
@@ -62,12 +64,15 @@ class MainActivity : AppCompatActivity() {
         v<View>(R.id.tvNavHint).setOnClickListener { askNavAccess() }
         v<View>(R.id.cardAlert).setOnClickListener { if (DriveBus.paused) SpeedService.setPaused(false) }
         v<View>(R.id.rowLog).setOnClickListener { showLog() }
-        v<View>(R.id.rowPip).setOnClickListener { openMini() }
         bindSwitch(R.id.rowBay, R.id.swBay, Prefs.bay(this)) { Prefs.setBay(this, it) }
 
-        v<View>(R.id.rowOverlay).setOnClickListener {
-            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        bindSwitch(R.id.rowOverlay, R.id.swOverlay, Prefs.island(this)) { on ->
+            Prefs.setIsland(this, on)
+            SpeedService.refreshIsland()
+            if (on && !Settings.canDrawOverlays(this)) open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            showNotes()
         }
+        bindSwitch(R.id.rowCarAuto, R.id.swCarAuto, Prefs.carAuto(this)) { Prefs.setCarAuto(this, it); showNotes() }
         v<View>(R.id.rowBackground).setOnClickListener { askBackground() }
         v<View>(R.id.rowAuto).setOnClickListener {
             val steps = v<View>(R.id.autoSteps)
@@ -102,12 +107,25 @@ class MainActivity : AppCompatActivity() {
         }
         showDataInfo()
         Announcer.get(this)   // 先啟動語音引擎
+        if (savedInstanceState == null) startIfAsked(intent)
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); startIfAsked(i) }
+
+    /** 從「車機已連線」通知點進來：直接啟動 */
+    private fun startIfAsked(i: Intent?) {
+        if (i?.getBooleanExtra(START, false) == true && !DriveBus.running) window.decorView.post { ensurePermissionsThenStart() }
+    }
+
+    companion object {
+        const val START = "start"
+        /** 關閉畫面，並從最近使用的 App 移除 */
+        fun close(ctx: Context) = ctx.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
     }
 
     override fun onStart() {
         super.onStart()
         DriveBus.appVisible = true
-        if (System.currentTimeMillis() - miniOpenedAt > 3000) MiniActivity.close()   // 回到 App 就收起小視窗
         DriveBus.listeners.add(redraw)
         DriveBus.notifyChanged()
         window.decorView.postDelayed({ if (!isDestroyed) showNotes() }, 2500)   // 語音引擎就緒後更新說明
@@ -141,8 +159,19 @@ class MainActivity : AppCompatActivity() {
         note(R.id.rowSoundNote, listOf("提示音加語音，播報時音樂自動暫停", "只有提示音，響的時候音樂暫停", "完全不出聲，只看畫面")[Prefs.sound(this)])
         note(R.id.rowPictureNote, listOf("測速點以大圖顯示", "小圖加文字", "不顯示圖片")[Prefs.picture(this)])
         note(R.id.rowNavNote, if (NavListener.enabled(this)) "已允許，Google 地圖導航時自動顯示" else "未允許，按這裡開啟「測速提醒」的通知存取")
-        note(R.id.rowOverlayNote, if (Settings.canDrawOverlays(this)) "已開啟，偵測中顯示在其他 App 上方" else "未開啟，按這裡到系統設定允許")
-        note(R.id.rowBackgroundNote, if (hasBackground()) "已允許，車機上按播放即可啟動" else "未允許，按這裡把定位改為「一律允許」")
+        v<SwitchCompat>(R.id.swOverlay).isChecked = Prefs.island(this)      // 可能剛從膠囊上關掉
+        note(R.id.rowOverlayNote, when {
+            !Prefs.island(this) -> "已關閉"
+            Settings.canDrawOverlays(this) -> "偵測中顯示在其他 App 上方；點膠囊可關閉"
+            else -> "還沒允許，請關掉再打開，到系統設定允許"
+        })
+        val lack = listOfNotNull("通知存取".takeIf { !NavListener.enabled(this) }, "定位一律允許".takeIf { !hasBackground() })
+        note(R.id.rowCarAutoNote, when {
+            !Prefs.carAuto(this) -> "已關閉，要自己按 START"
+            lack.isEmpty() -> "連上 Android Auto 就開始提醒，拔線後 App 自動關閉"
+            else -> "還缺：${lack.joinToString("、")}"
+        })
+        note(R.id.rowBackgroundNote, if (hasBackground()) "已允許" else "未允許，按這裡把定位改為「一律允許」")
         val sp = Announcer.get(this).speaker
         note(R.id.rowVoiceNote, when {
             sp.ready && !sp.isGoogle -> "目前是 ${sp.engineInUse}，按這裡安裝 Google 語音"
@@ -392,15 +421,6 @@ class MainActivity : AppCompatActivity() {
                 toast("紀錄可能含目的地與時間，分享前請先看過")
                 open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log), "分享紀錄"))
             }.show()
-    }
-
-    /** 開小視窗，並回到 Google 地圖 */
-    private fun openMini() {
-        miniOpenedAt = System.currentTimeMillis()
-        startActivity(Intent(this, MiniActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        handler.postDelayed({
-            packageManager.getLaunchIntentForPackage(NavListener.MAPS)?.let { open(it) }
-        }, 900)
     }
 
     private fun open(i: Intent) {
