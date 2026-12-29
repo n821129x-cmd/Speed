@@ -63,6 +63,23 @@ def main(src):
         o1 = 1 if one in ("yes", "-1", "true", "1") else 0
         out.append(f"{kind}\t{o1}\t{name}\t" + " ".join(f"{a:.6f},{b:.6f}" for a, b in g)); n[kind] += 1
 
+    # 匝道兩端接到哪條平面道路：路名與離開節點的方位（前方道路圖用）
+    ends_ = collections.defaultdict(list)
+    for hw, name, one, ref, g, jn in ways:
+        if hw.endswith("_link"):
+            for p in (g[0], g[-1]): ends_[(round(p[0], 5), round(p[1], 5))]
+    for hw, name, one, ref, g, jn in ways:
+        if hw.endswith("_link") or not name: continue
+        for i, p in enumerate(g):
+            k = (round(p[0], 5), round(p[1], 5))
+            if k not in ends_: continue
+            for j, ok in ((i + 1, one != "-1"), (i - 1, one not in ("yes", "true", "1"))):
+                if ok and 0 <= j < len(g):
+                    a, b = xy(p), xy(g[j]); ends_[k].append(f"{name}:{math.degrees(math.atan2(b[0]-a[0], b[1]-a[1])) % 360:.0f}")
+    with open(os.path.join(ROOT, "data", "raw", "ramp_ends.txt"), "w", encoding="utf-8") as f:
+        for k in sorted(ends_):
+            if ends_[k]: f.write(f"{k[0]:.5f},{k[1]:.5f}\t" + "\t".join(sorted(set(ends_[k]))) + "\n")
+
     rest = []
     for hw, name, one, ref, g, jn in ways:
         if hw in ("motorway", "trunk") and any(tuple(round(v, 6) for v in g[len(g) // 2]) in nodes for _ in (0,)):
