@@ -4,8 +4,8 @@ Starting: Intent { cmp=tw.tcri.speedcam/.MainActivity }
 Status: ok
 LaunchState: COLD
 Activity: tw.tcri.speedcam/.MainActivity
-TotalTime: 6617
-WaitTime: 6623
+TotalTime: 9343
+WaitTime: 9354
 Complete
 == 滑動啟動
 == 行車：以 122 km/h 接近國1南向306.1公里（限110）
@@ -19,5 +19,22 @@ Complete
 停止後前景服務數: 0
 == 示範畫面
 == 深色、橫式
-== 走哪條：以 Google 地圖實際導航國1南向 → 台南
-軌跡點數 246
+== 閃退紀錄
+本 App 閃退次數: 0
+== 車機介面測試（同時餵 GPS）
+Performing Streamed Install
+Success
+
+tw.tcri.speedcam.AutoUpdateTest:..
+tw.tcri.speedcam.CarCardTest:.
+tw.tcri.speedcam.CardPicturesTest:.
+tw.tcri.speedcam.MusicPauseTest:.
+
+Time: 40.636
+
+OK (5 tests)
+
+
+暫停中顯示的時速：[122]，提醒次數：0
+音樂暫停 5012 毫秒後恢復（聲音模式 0）
+音樂暫停 1502 毫秒後恢復（聲音模式 1）
