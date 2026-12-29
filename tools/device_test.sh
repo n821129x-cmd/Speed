@@ -34,7 +34,9 @@ adb shell settings put global hide_error_dialogs 1   # 模擬器桌面偶爾當�
 adb install -r app/build/outputs/apk/debug/app-debug.apk | tee -a $LOG
 for g in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$g; done
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell settings put secure location_mode 3; adb logcat -c
-adb shell am start -W -n $P/.MainActivity >> $LOG; sleep 4; shot 01-home
+calm(){ for k in 1 2 3 4; do tap "Close app|Wait" || return 0; echo "關掉模擬器的沒回應視窗" | tee -a $LOG; sleep 3; done; }
+adb shell input keyevent HOME; sleep 8; calm                  # 模擬器剛開機時桌面常當掉，先處理掉
+adb shell am start -W -n $P/.MainActivity >> $LOG; sleep 4; calm; shot 01-home
 
 say "滑動啟動"
 fg(){ adb shell dumpsys activity services $P | grep -c "isForeground=true"; }
@@ -53,7 +55,7 @@ adb shell dumpsys location | grep -m2 -i "last location" | cut -c1-200 >> $LOG
 wait $F; alerts | tee -a $LOG
 
 say "回桌面：懸浮膠囊與媒體卡片"
-adb logcat -c; adb shell input keyevent HOME; feed -26 4 & F=$!
+adb logcat -c; adb shell input keyevent HOME; sleep 3; calm; feed -26 4 & F=$!
 sleep 17; shot 04-island; adb shell dumpsys media_session | grep -A14 "SpeedCam" | grep -E "active=|state=|description" | cut -c1-180 | tee -a $LOG
 wait $F; alerts | tee -a $LOG
 
