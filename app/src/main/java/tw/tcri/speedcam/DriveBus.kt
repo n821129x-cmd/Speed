@@ -44,6 +44,7 @@ object Texts {
         if (DriveBus.paused) return "提醒已停止，按 START 開始"
         val c = s.cam
         if (c != null) return "${c.kind.label} ${distance(s.meters)}" + (c.limit?.let { "・限 $it" } ?: "")
+        if (s.passed != null) return "已通過測速點"
         s.section?.let {
             return "區間平均 ${it.avg.toInt()}" + (it.cam.limit?.let { l -> "／限 $l" } ?: "") + "・剩 ${distance(it.remaining.toInt())}"
         }

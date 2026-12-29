@@ -66,6 +66,9 @@
             <Button android:id="@+id/demoExit" style="@style/Chip" android:text="交流道" />
             <Button android:id="@+id/demoFork" style="@style/Chip" android:text="岔路" />
         </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/demoPass" style="@style/Chip" android:text="通過測速點" />
+        </LinearLayout>
     </LinearLayout>
     <LinearLayout style="@style/Card">
         <TextView style="@style/Sec" android:text="走哪條（搭配 Google 地圖）" />
@@ -105,6 +108,14 @@
             <ImageView android:id="@+id/chevAuto" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
         </LinearLayout>
         <TextView android:id="@+id/autoSteps" style="@style/B" android:textColor="@color/text" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:paddingBottom="8dp" android:text="@string/auto_steps" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_picture" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="車機背景" />
+                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="背景還看得到數字時，試試「乾淨」；如果大數字不見了，請改回標準" />
+            </LinearLayout>
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segCarBg" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         <LinearLayout android:id="@+id/rowBackground" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_test" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">

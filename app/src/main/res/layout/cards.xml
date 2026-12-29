@@ -40,6 +40,7 @@
         <TextView style="@style/B" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:text="目前走" />
         <tw.tcri.speedcam.TabsView android:id="@+id/segLevel" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" />
     </LinearLayout>
+    <TextView android:id="@+id/tvLevel" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center" android:visibility="gone" />
     <tw.tcri.speedcam.SlideView android:id="@+id/slide" android:layout_width="match_parent" android:layout_height="68dp" android:layout_marginTop="16dp" />
     <TextView android:id="@+id/tvStatus" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center" />
 </LinearLayout>

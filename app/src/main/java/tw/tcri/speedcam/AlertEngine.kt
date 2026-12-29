@@ -13,6 +13,8 @@ sealed class Alert {
     data class Approach(val cam: Cam, val meters: Int) : Alert()
     /** 瞬時超速（重複提醒） */
     data class Overspeed(val speed: Int, val limit: Int) : Alert()
+    /** 已通過固定測速點 */
+    data class Passed(val cam: Cam) : Alert()
     data class SectionEnter(val cam: Cam) : Alert()
     /** 區間平均已超過速限；keepBelow = 剩餘路段需維持的時速，null 表示已來不及拉回 */
     data class SectionOver(val avg: Int, val limit: Int, val keepBelow: Int?) : Alert()
@@ -37,7 +39,11 @@ data class DriveState(
     val warnMeters: Int = 1,
     val over: Boolean = false,
     val limit: Int? = null,
-    val section: SectionState? = null
+    val section: SectionState? = null,
+    /** 剛通過的測速點，顯示幾秒 */
+    val passed: Cam? = null,
+    /** 自動判斷目前在國道還是平面；null = 尚無線形資料 */
+    val on: RoadSense.On? = null
 )
 
 /**
@@ -54,6 +60,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         const val MIN_WARN_M = 250.0
         const val MAX_WARN_M = 1000.0
         private const val ENTER_RADIUS_M = 45.0
+        const val PASSED_SHOW_MS = 4_000L
     }
 
     enum class Level(val label: String) { AUTO("自動"), UP("高架"), GROUND("平面") }
@@ -66,6 +73,17 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
     /** 目前走高架還是平面；AUTO 由車速判斷 */
     var level = Level.AUTO
     private var fastSince = 0L
+
+    /** 國道與快速道路線形；null = 尚未載入 */
+    var net: RoadNet? = null
+    private val sense = RoadSense()
+    private val onNet = HashMap<String, Boolean>()
+
+    // 通過測速點
+    private var ahead: Cam? = null
+    private var aheadMin = 0.0
+    private var passed: Cam? = null
+    private var passedAt = 0L
 
     private val alerted = HashMap<String, Cam>()
     private var lastOver = 0L
@@ -83,6 +101,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
     fun reset() {
         alerted.clear(); prevStartDist.clear()
         sec = null; last = null; overActive = false
+        ahead = null; passed = null; sense.reset(); onNet.clear()
     }
 
     fun warnDistance(kmh: Double) = warnFixed?.toDouble() ?: min(MAX_WARN_M, max(MIN_WARN_M, kmh * 8.0))
@@ -96,6 +115,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         val warn = warnDistance(f.kmh)
 
         if (f.kmh < 75) fastSince = f.timeMs
+        net?.let { sense.update(f, it) }
 
         val section = updateSection(f, prev, step, out)
 
@@ -118,6 +138,19 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             }
             if (better) { best = c; bestD = d }
         }
+
+        // 通過固定測速點：最近時在 45 公尺內，而且已經落到車尾後方
+        ahead?.let { a ->
+            val d = Geo.distance(f.lat, f.lon, a.lat, a.lon)
+            aheadMin = min(aheadMin, d)
+            val behind = f.heading != null && Geo.angleDiff(f.heading, Geo.bearing(f.lat, f.lon, a.lat, a.lon)) > 100
+            if (behind && aheadMin <= 45 && d <= 150) {
+                out.add(Alert.Passed(a)); passed = a; passedAt = f.timeMs; ahead = null
+            } else if (behind || d > warn * 1.3) ahead = null      // 轉走了，沒有經過
+        }
+        if (best != null && best.kind == Kind.FIXED && best.id != ahead?.id && best.id != passed?.id) { ahead = best; aheadMin = bestD }
+        if (passed != null && f.timeMs - passedAt >= PASSED_SHOW_MS) passed = null
+        if (best != null && best.id == passed?.id) best = null       // 已經過了，不再提醒同一點
 
         // 車速太低（停等、GPS 漂移）不主動出聲
         var announced = false
@@ -148,23 +181,31 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             warnMeters = warn.roundToInt(),
             over = instOver || activeSection?.over == true,
             limit = limit,
-            section = activeSection
+            section = activeSection,
+            passed = if (best == null) passed else null,
+            on = if (net == null) null else sense.on
         ) to out
     }
 
     /**
-     * 高架與平面上下重疊時，GPS 分不出在哪一層。
-     * 自動：持續 75 km/h 以上視為在快速道路，略過下方平面道路的測速；
-     *       低於 50 km/h 時，速限 80 以上的主線測速先不提醒（多半是在下方平面道路，或塞車中）。
-     * 判斷不出來時兩層都提醒，寧可多提醒也不漏。
+     * 只提醒「自己這一層」的測速點。
+     * 自動：有線形資料時由 RoadSense 判斷；在國道上略過所有平面道路的測速，在平面則略過國道的。
+     *       沒有線形資料時退回只看車速。判斷不出來時兩層都提醒，寧可多提醒也不漏。
      */
-    private fun levelOk(c: Cam, f: Fix): Boolean = when (level) {
-        Level.UP -> c.road == Road.UP || (c.road == Road.EXPRESS && !c.stacked)
-        Level.GROUND -> c.road == Road.GROUND || (c.road == Road.EXPRESS && f.kmh >= 50)
-        Level.AUTO -> when {
-            c.road == Road.GROUND -> !(c.stacked && (c.limit ?: 50) <= 60 && f.timeMs - fastSince >= 8000)
-            (c.limit ?: 100) >= 80 -> f.kmh >= 50
-            else -> true
+    private fun levelOk(c: Cam, f: Fix): Boolean {
+        val known = net != null
+        val mapped = known && c.road != Road.GROUND && onNet.getOrPut(c.id) { (net!!.near(c.lat, c.lon, null)?.dist ?: 999.0) <= 40 }
+        val express = known && sense.on == RoadSense.On.EXPRESS
+        /** 國道、快速道路上的測速點：已在上面，或貼著線形且車速夠快 */
+        fun expressOk() = if (mapped) express || (sense.beside && f.kmh >= min(65.0, (c.limit ?: 100) * 0.75)) else (c.limit ?: 100) < 80 || f.kmh >= 50
+        return when (level) {
+            Level.UP -> c.road == Road.UP || (c.road == Road.EXPRESS && !c.stacked)
+            Level.GROUND -> c.road == Road.GROUND || (c.road == Road.EXPRESS && expressOk())
+            Level.AUTO -> when {
+                c.road != Road.GROUND -> expressOk()
+                express -> false
+                else -> !(c.stacked && (c.limit ?: 50) <= 60 && f.timeMs - fastSince >= 8000)
+            }
         }
     }
 

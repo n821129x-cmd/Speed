@@ -86,7 +86,7 @@ object CarSession {
                     if (DriveBus.running) SpeedService.setPaused(true)
                 }
                 override fun onCustomAction(action: String, extras: Bundle?) {
-                    when (action) {
+                    when (action.substringBefore(':')) {
                         MUTE -> Prefs.setSound(app, if (Prefs.sound(app) == Prefs.SOUND_OFF) Prefs.SOUND_VOICE else Prefs.SOUND_OFF)
                         START_STOP -> if (DriveBus.running && !DriveBus.paused) onStop() else onPlay()
                         LEVEL -> Prefs.setLevel(app, (Prefs.level(app).ordinal + 1) % 3)
@@ -128,6 +128,7 @@ object CarSession {
         !DriveBus.hasFix -> "等待 GPS 訊號"
         DriveBus.paused -> "提醒已停止"
         s.cam != null -> s.cam.name
+        s.passed != null -> s.passed.name
         s.section != null -> s.section.keepBelow?.takeIf { s.section.over }?.let { "請維持 $it 以下" } ?: s.section.cam.name
         else -> NavBus.step?.place.orEmpty()
     }.ifBlank { BLANK }
@@ -141,7 +142,7 @@ object CarSession {
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
         val key = "$title|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
-                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
+                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${Prefs.carBackground(ctx)}|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key
 
@@ -151,7 +152,13 @@ object CarSession {
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, BLANK)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, BLANK)
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.card(ctx))
+                .apply {
+                    if (Prefs.carBackground(ctx) == 0) putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.card(ctx))
+                    else {      // 試驗：小圖放時速，大圖（可能被拿去當背景）只給底色
+                        putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, ArtRenderer.card(ctx))
+                        putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, ArtRenderer.plain())
+                    }
+                }
                 .build()
         )
         s.setPlaybackState(
@@ -161,15 +168,13 @@ object CarSession {
                     if (active) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (active) 1f else 0f
                 )
+                // 左：高架／平面／AUTO，右：聲音，再右：START／STOP。代號帶狀態，車機才會確實換圖
                 .addCustomAction(
                     PlaybackState.CustomAction.Builder(
-                        START_STOP, if (active) "STOP" else "START",
-                        if (active) R.drawable.ic_stop else R.drawable.ic_start
-                    ).build()
-                )
-                .addCustomAction(
-                    PlaybackState.CustomAction.Builder(
-                        LEVEL, "道路：${level.label}",
+                        "$LEVEL:$level", when (level) {
+                            AlertEngine.Level.AUTO -> "道路：AUTO"
+                            else -> "道路：${level.label}"
+                        },
                         when (level) {
                             AlertEngine.Level.AUTO -> R.drawable.ic_level_auto
                             AlertEngine.Level.UP -> R.drawable.ic_level_up
@@ -179,8 +184,14 @@ object CarSession {
                 )
                 .addCustomAction(
                     PlaybackState.CustomAction.Builder(
-                        MUTE, if (sound) "關閉聲音" else "開啟聲音",
+                        "$MUTE:$sound", if (sound) "關閉聲音" else "開啟聲音",
                         if (sound) R.drawable.ic_voice_on else R.drawable.ic_voice_off
+                    ).build()
+                )
+                .addCustomAction(
+                    PlaybackState.CustomAction.Builder(
+                        "$START_STOP:$active", if (active) "STOP" else "START",
+                        if (active) R.drawable.ic_stop else R.drawable.ic_start
                     ).build()
                 )
                 .build()

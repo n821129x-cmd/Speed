@@ -62,7 +62,7 @@ adb shell cmd media_session dispatch play; sleep 3; adb shell dumpsys activity s
 
 say "示範畫面"
 demo(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; tab 1; find_tap $1; sleep 1.6; shot $2; sleep 6; }
-demo demoFixed 06-fixed; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit
+demo demoFixed 06-fixed; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit; demo demoPass 16-passed
 tab 1; shot 10-settings
 
 say "深色、橫式"
@@ -118,5 +118,5 @@ adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | gre
 kill $F 2>/dev/null
 adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停).*" | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done
-convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 4x2 -geometry +4+4 -background '#111' $O/15-car-cards.png
+convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 5x2 -geometry +4+4 -background '#111' $O/15-car-cards.png
 exit 0

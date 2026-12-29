@@ -537,7 +537,10 @@ def classify(o, above):
     nm = norm_road(o["name"])
     km = km_of(nm)
     o["stack"] = False
-    if "高架" in nm and not re.search(r"高架(橋|道路?)?(橋下|下方|下[（(]|頭|前)", nm):
+    if re.search(r"(快速道路|快速公路|高架)[^（(]*下方", nm):
+        o["road"] = "GROUND"
+        o["stack"] = True
+    elif "高架" in nm and not re.search(r"高架(橋|道路?)?(橋下|下方|下[（(]|頭|前)", nm):
         o["road"] = "UP"
     elif nm.startswith("國道") or EXPRESS.search(nm) or "快速道路" in nm or "快速公路" in nm:
         o["road"] = "EXPRESS"

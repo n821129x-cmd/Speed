@@ -33,8 +33,10 @@ class CardPicturesTest {
         DriveBus.state = DriveState(98, cam, 400, 500, false, 110); save("6-測速點")
         DriveBus.state = DriveState(122, cam, 300, 500, true, 110); save("7-超速")
 
+        DriveBus.state = DriveState(speed = 96, passed = cam); save("8-已通過")
+        DriveBus.state = DriveState(speed = 98); save("9-時速")
         DriveBus.running = false; DriveBus.hasFix = false; DriveBus.state = DriveState()
         Prefs.setNavVoice(ctx, voice); CarSession.publish(ctx)
-        assertEquals(8, dir.listFiles()!!.size)
+        assertEquals(10, dir.listFiles()!!.size)
     }
 }

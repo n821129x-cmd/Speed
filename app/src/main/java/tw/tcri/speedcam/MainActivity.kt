@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
         v<TabsView>(R.id.segSound).setup(listOf("語音", "嗶聲", "靜音"), Prefs.sound(this)) { Prefs.setSound(this, it); showNotes(); CarSession.publish(this) }
         v<TabsView>(R.id.segPicture).setup(listOf("大圖", "小圖", "只有文字"), Prefs.picture(this)) { Prefs.setPicture(this, it); showNotes(); render() }
         v<TabsView>(R.id.segLevel).setup(AlertEngine.Level.values().map { it.label }, Prefs.level(this).ordinal) { Prefs.setLevel(this, it); CarSession.publish(this) }
+        v<TabsView>(R.id.segCarBg).setup(listOf("標準", "乾淨（試驗）"), Prefs.carBackground(this)) { Prefs.setCarBackground(this, it); CarSession.publish(this) }
         bindSwitch(R.id.rowVibrate, R.id.swVibrate, Prefs.vibrate(this)) { Prefs.setVibrate(this, it) }
         bindSwitch(R.id.rowNavVoice, R.id.swNavVoice, Prefs.navVoice(this)) { Prefs.setNavVoice(this, it) }
         v<View>(R.id.rowVoice).setOnClickListener { pickVoice() }
@@ -81,6 +82,7 @@ class MainActivity : AppCompatActivity() {
         val a = Cam("demo1", Kind.FIXED, "國道三號 南向（示範）", 0.0, 0.0, 110, null)
         val b = Cam("demo2", Kind.SECTION, "台61線 南向（示範）", 0.0, 0.0, 90, null, lengthM = 8300)
         val c = Cam("demo3", Kind.BAY, "國道1號 避車彎（示範）", 0.0, 0.0, 100, null)
+        v<View>(R.id.demoPass).setOnClickListener { demo(DriveState(speed = 96, passed = a), Alert.Passed(a)) }
         v<View>(R.id.demoFixed).setOnClickListener {
             demo(DriveState(98, a, 500, 800, false, 110), Alert.Approach(a, 500))
         }
@@ -193,6 +195,13 @@ class MainActivity : AppCompatActivity() {
     private fun show(s: DriveState, nav: NavStep?, fix: Boolean, running: Boolean, status: String) {
         v<GaugeView>(R.id.gauge).set(s.speed, s.limit, s.over, fix)
         v<SlideView>(R.id.slide).set(running)
+        // 跟車機上的按鈕同步
+        v<TabsView>(R.id.segLevel).select(Prefs.level(this).ordinal, notify = false)
+        v<TabsView>(R.id.segSound).select(Prefs.sound(this), notify = false)
+        v<TextView>(R.id.tvLevel).apply {
+            visibility = if (running && s.on != null && Prefs.level(this@MainActivity) == AlertEngine.Level.AUTO) View.VISIBLE else View.GONE
+            text = "自動判斷：${s.on?.label}"
+        }
         v<TextView>(R.id.tvStatus).text = status
         if (running) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -209,11 +218,12 @@ class MainActivity : AppCompatActivity() {
         val card = v<View>(R.id.cardAlert)
         val pointOver = cam != null && s.over && s.limit != null && s.speed > s.limit
         card.visibility = if (cam == null && sec != null) View.GONE else View.VISIBLE
-        card.setBackgroundResource(if (pointOver) R.drawable.card_over else if (cam != null) R.drawable.card_alert else R.drawable.card)
+        card.setBackgroundResource(if (pointOver) R.drawable.card_over else if (s.passed != null) R.drawable.card_ok else if (cam != null) R.drawable.card_alert else R.drawable.card)
         val p = (16 * resources.displayMetrics.density).toInt(); card.setPadding(p, p, p, p)
         v<ImageView>(R.id.imgKind).setImageResource(
             when {
                 pointOver -> R.drawable.art_flash
+                s.passed != null -> R.drawable.art_fixed
                 cam == null -> R.drawable.art_sign
                 cam.kind == Kind.SECTION -> R.drawable.art_section
                 cam.kind == Kind.BAY -> R.drawable.art_tripod
@@ -228,6 +238,7 @@ class MainActivity : AppCompatActivity() {
         }
         v<View>(R.id.imgSection).visibility = if (pic == Prefs.PIC_TEXT) View.GONE else View.VISIBLE
         v<TextView>(R.id.tvKind).text = when {
+            s.passed != null -> "已通過"
             cam == null && running && DriveBus.paused && System.currentTimeMillis() >= demoUntil -> "提醒已停止"
             cam == null -> if (running) (if (fix) "附近沒有測速點" else "等待 GPS 訊號") else "準備好了"
             pointOver -> "超速 ${s.speed - s.limit!!}\n請減速"
@@ -235,6 +246,7 @@ class MainActivity : AppCompatActivity() {
         }
         v<TextView>(R.id.tvKind).setTextColor(ContextCompat.getColor(this, if (pointOver) R.color.danger else R.color.text))
         v<TextView>(R.id.tvName).text = when {
+            s.passed != null -> s.passed.name
             cam == null && running && DriveBus.paused -> "只顯示時速，點這裡開始提醒"
             cam == null -> "已載入 ${CameraRepo.count} 個提醒點"
             cam.kind == Kind.BAY -> cam.name + "，可能有臨時測速"

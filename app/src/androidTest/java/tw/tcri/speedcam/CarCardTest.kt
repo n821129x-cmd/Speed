@@ -60,13 +60,17 @@ class CarCardTest {
         assertNotNull(c.metadata!!.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART))
 
         val before = Prefs.level(ctx)
-        c.transportControls.sendCustomAction("switch_level", null)
+        c.transportControls.sendCustomAction("switch_level:AUTO", null)
         until("切換高架平面") { Prefs.level(ctx) != before }
-        c.transportControls.sendCustomAction("toggle_sound", null)
+        until("按鈕圖示跟著換") { c.playbackState!!.customActions.first().icon != R.drawable.ic_level_auto }
+        // 反方向：手機上改，車機也要跟著變
+        ins.runOnMainSync { Prefs.setLevel(ctx, AlertEngine.Level.GROUND.ordinal); CarSession.publish(ctx) }
+        until("手機切換後車機同步") { c.playbackState!!.customActions.first().icon == R.drawable.ic_level_ground }
+        c.transportControls.sendCustomAction("toggle_sound:true", null)
         until("關閉聲音") { Prefs.sound(ctx) == Prefs.SOUND_OFF }
 
         assertEquals("進行中要顯示停止鍵", 0L, c.playbackState!!.actions and PlaybackState.ACTION_PAUSE)
-        assertEquals("STOP", c.playbackState!!.customActions.first().name)
+        assertEquals("STOP", c.playbackState!!.customActions.last().name)
         c.transportControls.stop()
         until("停止後仍在跑時速") { c.playbackState?.state == PlaybackState.STATE_PAUSED && DriveBus.running && DriveBus.paused }
         // 有餵 GPS 時：暫停中時速要持續更新，而且完全不提醒
@@ -81,8 +85,8 @@ class CarCardTest {
         android.util.Log.i("SpeedCam", "暫停中顯示的時速：$seen，提醒次數：${Announcer.get(ctx).played - said}")
         assertEquals(said, Announcer.get(ctx).played)
 
-        assertEquals("START", c.playbackState!!.customActions.first().name)
-        c.transportControls.sendCustomAction("start_stop", null)
+        assertEquals("START", c.playbackState!!.customActions.last().name)
+        c.transportControls.sendCustomAction("start_stop:false", null)
         until("按 START 恢復") { DriveBus.running && !DriveBus.paused && c.playbackState?.state == PlaybackState.STATE_PLAYING }
         c.transportControls.pause()
         until("暫停鍵與 STOP 相同") { DriveBus.paused }

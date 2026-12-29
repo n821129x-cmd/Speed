@@ -354,6 +354,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
         nav?.let { return ((it.meters?.let { m -> Texts.distance(m) } ?: "") to it.instruction.take(12)) }
         if (!fix) return "等待 GPS" to "訊號中斷"
         s.cam?.let { return Texts.distance(s.meters) to it.kind.label }
+        s.passed?.let { return "已通過" to "測速點" }
         s.section?.let { return "平均 ${it.avg.toInt()}" to "剩 ${Texts.distance(it.remaining.toInt())}" }
         return null
     }
@@ -391,34 +392,146 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
     }
 }
 
-/** Android Auto 封面圖：小卡片上也要看得清楚，所以數字放到最大 */
+/**
+ * 車機小卡片的圖。畫成圓形，角落透明。
+ * Android Auto 會把同一張圖模糊後當背景，所以數字周圍刻意壓暗，
+ * 讓「白字＋暗圈」模糊後剛好等於底色，背景就只剩毛玻璃，不會透出數字。
+ */
 object ArtRenderer {
     private const val N = 320
+    private const val R = 158f
+    private const val C = N / 2f
 
-    /** 依目前狀態選擇內容：交流道、測速、時速；暫停或尚未開始時只有時速 */
+    private const val GRAY = 0xFF7A808C.toInt()
+    private const val AMBER = 0xFFC4581C.toInt()
+    private const val RED = 0xFFC22046.toInt()
+    private const val GREEN = 0xFF2E8B57.toInt()
+    private const val ROAD_GREEN = 0xFF16733A.toInt()
+    private const val NEAR = 0xFFFFB020.toInt()
+
+    /** 依目前狀態選擇內容：交流道、測速、時速；停止提醒或尚未開始時只有時速 */
     fun card(ctx: Context): Bitmap {
-        val n = NavBus.step
+        val n = NavBus.step; val s = DriveBus.state
         return when {
-            n != null && Card.navFirst(DriveBus.state, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) DriveBus.state.speed else null)
-            DriveBus.running -> cover(ctx, DriveBus.state, DriveBus.hasFix, n.takeIf { !DriveBus.paused })
-            else -> cover(ctx, DriveState(), false, null)
+            n != null && Card.navFirst(s, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) s.speed else null)
+            !DriveBus.running -> speed(null, null)
+            s.cam != null || s.section != null -> alert(s, DriveBus.hasFix)
+            s.passed != null -> passed(s)
+            else -> speed(if (DriveBus.hasFix) s.speed else null, n.takeIf { !DriveBus.paused })
         }
+    }
+
+    /** 乾淨背景用：只有底色 */
+    fun plain(): Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also {
+        val s = DriveBus.state
+        it.eraseColor(if (s.over) RED else if (s.cam != null || s.section != null) AMBER else if (s.passed != null) GREEN else 0xFF2A2D33.toInt())
+    }
+
+    private fun canvas(): Pair<Bitmap, Canvas> {
+        val b = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888)
+        return b to Canvas(b)
+    }
+
+    private fun fit(p: Paint, t: String, w: Float, from: Float): Paint {
+        p.textSize = from
+        while (p.measureText(t) > w && p.textSize > 16) p.textSize -= 2
+        return p
+    }
+
+    /** 圓底＋大數字。數字附近依筆畫密度壓暗，見類別說明 */
+    private fun disc(g: Canvas, base: Int, t: String, cy: Float, w: Float, from: Float) {
+        val p = fit(paint(Color.WHITE).apply { typeface = BLACK }, t, w, from)
+        val m = N / 4
+        val mask = Bitmap.createBitmap(m, m, Bitmap.Config.ARGB_8888)
+        Canvas(mask).apply { scale(0.25f, 0.25f); centerText(t, C, cy, p) }
+        val px = IntArray(m * m); mask.getPixels(px, 0, m, 0, 0, m, m)
+        var lo = FloatArray(m * m) { (px[it] ushr 24) / 255f }
+        repeat(3) { lo = blur(lo, m, 6) }
+        val br = Color.red(base); val bg = Color.green(base); val bb = Color.blue(base)
+        for (i in px.indices) {
+            val k = lo[i] / max(0.25f, 1 - lo[i])
+            fun d(v: Int) = (v - (255 - v) * k).toInt().coerceIn(0, 255)
+            px[i] = Color.rgb(d(br), d(bg), d(bb))
+        }
+        mask.setPixels(px, 0, m, 0, 0, m, m)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        fill.shader = android.graphics.BitmapShader(mask, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            .apply { setLocalMatrix(android.graphics.Matrix().apply { setScale(4f, 4f) }) }
+        g.drawCircle(C, C, R, fill)
+        g.centerText(t, C, cy, p)
+    }
+
+    private fun blur(a: FloatArray, m: Int, r: Int): FloatArray {
+        val h = FloatArray(a.size); val out = FloatArray(a.size); val w = 2f * r + 1
+        for (y in 0 until m) { var s = 0f
+            for (x in -r until m) { if (x + r < m) s += a[y * m + x + r]; if (x - r - 1 >= 0) s -= a[y * m + x - r - 1]; if (x >= 0) h[y * m + x] = s / w } }
+        for (x in 0 until m) { var s = 0f
+            for (y in -r until m) { if (y + r < m) s += h[(y + r) * m + x]; if (y - r - 1 >= 0) s -= h[(y - r - 1) * m + x]; if (y >= 0) out[y * m + x] = s / w } }
+        return out
+    }
+
+    private fun small(size: Float, c: Int = Color.WHITE) = paint(c).apply { typeface = BOLD; textSize = size }
+
+    /** 只有時速；導航中則在下半部放下一步的箭頭 */
+    private fun speed(v: Int?, next: NavStep?): Bitmap {
+        val (b, g) = canvas(); val t = v?.toString() ?: "--"
+        if (next == null) {
+            disc(g, GRAY, t, 146f, 252f, 210f)
+            g.centerText("km/h", C, 256f, small(34f))
+            return b
+        }
+        disc(g, GRAY, t, 100f, 214f, 132f)
+        g.save()
+        g.clipPath(Path().apply { addCircle(C, C, R, Path.Direction.CW) })
+        g.drawRect(0f, 176f, N.toFloat(), N.toFloat(), paint(if (next.important) ROAD_GREEN else 0xFF33353B.toInt()))
+        g.restore()
+        g.save(); g.translate(44f, 184f); arrow(g, 96f, next, NavBus.icon, Color.WHITE); g.restore()
+        g.centerText(km(next), 214f, 211f, fit(paint(Color.WHITE).apply { typeface = BLACK }, km(next), 136f, 46f))
+        val i = next.instruction.take(8)
+        g.centerText(i, 204f, 256f, fit(small(34f), i, 118f, 34f))
+        return b
+    }
+
+    private fun km(n: NavStep) = n.meters?.let {
+        if (it >= 1000) "%.1f".format(java.util.Locale.US, it / 1000.0).removeSuffix(".0") + " km" else "$it m"
+    } ?: ""
+
+    /** 接近測速點或區間測速中；超速時整個變紅 */
+    private fun alert(s: DriveState, fix: Boolean): Bitmap {
+        val (b, g) = canvas()
+        disc(g, if (s.over) RED else AMBER, if (fix) "${s.speed}" else "--", 102f, 210f, 140f)
+        val sec = s.section
+        val main = if (s.cam != null) "${s.meters} m" else "均 ${sec!!.avg.toInt()}"
+        val sub = s.cam?.kind?.label ?: "剩 ${"%.1f".format(java.util.Locale.US, sec!!.remaining / 1000)} km"
+        val lim = s.limit
+        if (lim != null) g.limitSign(92f, 216f, 44f, lim)
+        val x = if (lim != null) 212f else C
+        g.centerText(main, x, 200f, fit(paint(Color.WHITE).apply { typeface = BLACK }, main, 144f, 48f))
+        g.centerText(sub, x - if (lim != null) 8f else 0f, 250f, fit(small(32f), sub, 122f, 32f))
+        return b
+    }
+
+    /** 剛通過測速點 */
+    private fun passed(s: DriveState): Bitmap {
+        val (b, g) = canvas()
+        disc(g, GREEN, "${s.speed}", 112f, 220f, 156f)
+        val st = paint(Color.WHITE, Paint.Style.STROKE).apply { strokeWidth = 11f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        g.drawPath(Path().apply { moveTo(68f, 226f); lineTo(82f, 241f); lineTo(108f, 210f) }, st)
+        g.centerText("已通過", 184f, 227f, small(44f))
+        return b
     }
 
     /** 深灰＝一般轉彎，綠＝交流道或岔路，橘黃＝300 公尺內 */
     fun nav(n: NavStep, icon: Bitmap?, speed: Int?): Bitmap {
-        val b = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888); val g = Canvas(b); val w = N.toFloat()
+        val (b, g) = canvas()
         val near = n.important && (n.meters ?: Int.MAX_VALUE) <= 300
-        g.drawColor(if (near) 0xFFFFB020.toInt() else if (n.important) 0xFF16733A.toInt() else 0xFF2B2B2E.toInt())
+        g.drawCircle(C, C, R, paint(if (near) NEAR else if (n.important) ROAD_GREEN else 0xFF33353B.toInt()))
         val fg = if (near) 0xFF1A1413.toInt() else Color.WHITE
-        g.save(); g.translate(w / 2 - 88f, 8f); arrow(g, 176f, n, icon, fg); g.restore()
-        val p = paint(fg).apply { typeface = BLACK; textSize = 58f }
-        g.centerText(n.meters?.let { if (it >= 1000) "%.1f km".format(java.util.Locale.US, it / 1000.0) else "$it m" } ?: "", w / 2, 216f, p)
-        p.typeface = BOLD; p.textSize = 40f
+        g.save(); g.translate(C - 70f, 14f); arrow(g, 140f, n, icon, fg); g.restore()
+        g.centerText(km(n), C, 186f, fit(paint(fg).apply { typeface = BLACK }, km(n), 230f, 58f))
         val t = n.instruction.take(8)
-        while (p.measureText(t) > w - 20 && p.textSize > 20) p.textSize -= 2
-        g.centerText(t, w / 2, 262f, p)
-        speed?.let { p.textSize = 26f; g.centerText("$it km/h", w / 2, 301f, p) }
+        g.centerText(t, C, 236f, fit(small(38f, fg), t, 240f, 38f))
+        speed?.let { g.centerText("$it km/h", C, 277f, small(26f, fg)) }
         return b
     }
 
@@ -467,54 +580,6 @@ object ArtRenderer {
             head(s * 0.75f, s * 0.255f, 51f)
         }
         g.restore()
-    }
-
-    fun cover(ctx: Context, s: DriveState, fix: Boolean, next: NavStep? = null): Bitmap {
-        val b = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888); val g = Canvas(b)
-        val n = N.toFloat()
-        val alerting = s.cam != null || s.section != null
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG)
-        when {
-            s.over -> bg.color = 0xFFC2153F.toInt()
-            alerting -> bg.shader = LinearGradient(0f, 0f, n, n, ORANGE, 0xFFC9431A.toInt(), Shader.TileMode.CLAMP)
-            else -> bg.color = 0xFF1B1615.toInt()
-        }
-        g.drawRect(0f, 0f, n, n, bg)
-        if (!alerting && next != null) { withNext(g, s, fix, next); return b }
-        val t = if (fix) "${s.speed}" else "--"
-        val p = paint(Color.WHITE).apply { typeface = BLACK; textSize = if (t.length > 2) 150f else 190f }
-        val lim = s.limit
-        if (!alerting) {        // 只有時速：數字放到最大
-            p.textSize = 240f
-            while (p.measureText(t) > n - 22f) p.textSize -= 4
-        }
-        g.centerText(t, n / 2, if (alerting) 112f else 142f, p)
-        val u = paint(0xE6FFFFFF.toInt()).apply { typeface = BOLD; textSize = 34f }
-        if (!alerting) { g.centerText("km/h", n / 2, 276f, u); return b }
-        val sec = s.section
-        val main = if (s.cam != null) (if (s.meters >= 1000) "1 km+" else "${s.meters} m") else "均 ${sec!!.avg.toInt()}"
-        val sub = s.cam?.kind?.label ?: "剩 ${"%.1f".format(java.util.Locale.US, sec!!.remaining / 1000)} km"
-        val x = if (lim != null) 206f else n / 2
-        if (lim != null) g.limitSign(72f, 250f, 54f, lim)
-        g.centerText(main, x + if (lim != null) 14f else 0f, 228f, u.apply { textSize = 48f; color = Color.WHITE })
-        g.centerText(sub, x + if (lim != null) 14f else 0f, 280f, u.apply { textSize = 34f })
-        return b
-    }
-
-    /** 上面時速、下面導航下一步的箭頭，整段導航都看得到 */
-    private fun withNext(g: Canvas, s: DriveState, fix: Boolean, n: NavStep) {
-        val w = N.toFloat(); val top = 178f
-        val num = paint(Color.WHITE).apply { typeface = BLACK; textSize = 138f }
-        g.centerText(if (fix) "${s.speed}" else "--", w / 2, 72f, num)
-        g.centerText("km/h", w / 2, 150f, paint(0xCCFFFFFF.toInt()).apply { typeface = BOLD; textSize = 28f })
-        g.drawRect(0f, top, w, w, paint(if (n.important) 0xFF16733A.toInt() else 0xFF3A3A3F.toInt()))
-        g.save(); g.translate(10f, top + 13f); arrow(g, 116f, n, NavBus.icon, Color.WHITE); g.restore()
-        val p = paint(Color.WHITE).apply { typeface = BLACK; textSize = 50f }
-        val cx = (134f + w - 8f) / 2; val room = w - 8f - 134f
-        fun fit(t: String, y: Float) { while (p.measureText(t) > room && p.textSize > 18) p.textSize -= 1; g.centerText(t, cx, y, p) }
-        fit(n.meters?.let { if (it >= 1000) "%.1f".format(java.util.Locale.US, it / 1000.0).removeSuffix(".0") + " km" else "$it m" } ?: "", top + 46f)
-        p.typeface = BOLD; p.textSize = 38f
-        fit(n.instruction.take(8), top + 104f)
     }
 
     fun appIcon(ctx: Context): Bitmap = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888).also {

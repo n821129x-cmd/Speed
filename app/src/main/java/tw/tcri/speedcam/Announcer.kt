@@ -87,6 +87,7 @@ class Announcer private constructor(ctx: Context) {
                 } + lim(a.cam.limit)
             }
             is Alert.Overspeed -> "超速，目前 ${a.speed}，速限 ${a.limit}，請減速"
+            is Alert.Passed -> "已通過測速點"
             is Alert.SectionEnter -> "進入區間測速，全長 " +
                     String.format(Locale.US, "%.1f", (a.cam.lengthM ?: 0) / 1000.0) + " 公里" + lim(a.cam.limit)
             is Alert.SectionOver -> "區間平均 ${a.avg}，超過速限 ${a.limit}，" +
@@ -124,6 +125,9 @@ object Prefs {
     fun setVibrate(c: Context, v: Boolean) = put(c, "vibrate", v)
     fun bay(c: Context) = sp(c).getBoolean("bay", true)
     fun setBay(c: Context, v: Boolean) = put(c, "bay", v)
+    /** 0 = 標準；1 = 乾淨背景（試驗） */
+    fun carBackground(c: Context) = sp(c).getInt("carBg", 0)
+    fun setCarBackground(c: Context, v: Int) = put(c, "carBg", v)
     /** 車機上次是播放（提醒開）還是暫停（只顯示時速） */
     fun carAlerts(c: Context) = sp(c).getBoolean("carAlerts", false)
     fun setCarAlerts(c: Context, v: Boolean) = put(c, "carAlerts", v)

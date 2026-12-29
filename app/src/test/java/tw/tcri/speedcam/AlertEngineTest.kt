@@ -213,6 +213,96 @@ class AlertEngineTest {
         }
     }
 
+    private val net by lazy { RoadNet(File("src/main/assets/express.txt").readText()) }
+
+    /** 沿真實國道線形開：從 assets 的線段接出一條路 */
+    private fun freeway(lat: Double, lon: Double, heading: Double, meters: Double): List<Pair<Double, Double>> {
+        val segs = ArrayList<IntArray>()
+        for (l in File("src/main/assets/express.txt").readLines()) {
+            val v = l.split(' ').map { it.toInt() }
+            if (v[0] and 2 == 0) continue
+            var a = v[1]; var o = v[2]; var i = 3
+            while (i + 1 < v.size) { segs.add(intArrayOf(a, o, a + v[i], o + v[i + 1])); a += v[i]; o += v[i + 1]; i += 2 }
+        }
+        fun h(s: IntArray) = Geo.bearing(s[0] / 1e5, s[1] / 1e5, s[2] / 1e5, s[3] / 1e5)
+        var cur = segs.filter { Geo.angleDiff(h(it), heading) < 50 }
+            .minByOrNull { Geo.distance(lat, lon, it[0] / 1e5, it[1] / 1e5) }!!
+        val out = arrayListOf(cur[0] / 1e5 to cur[1] / 1e5, cur[2] / 1e5 to cur[3] / 1e5)
+        var run = 0.0
+        while (run < meters) {
+            val nx = segs.filter { it[0] == cur[2] && it[1] == cur[3] }.minByOrNull { Geo.angleDiff(h(it), h(cur)) } ?: break
+            cur = nx; out.add(cur[2] / 1e5 to cur[3] / 1e5)
+            run += Geo.distance(cur[0] / 1e5, cur[1] / 1e5, cur[2] / 1e5, cur[3] / 1e5)
+        }
+        assertTrue("線形中斷 $run", run >= meters)
+        return out
+    }
+
+    private fun grid(): (Double, Double) -> List<Cam> {
+        val all = assets()
+        return { la, lo -> all.filter { kotlin.math.abs(it.lat - la) < 0.011 && kotlin.math.abs(it.lon - lo) < 0.011 } }
+    }
+
+    /** 國3大溪交流道：在國道上不可提醒旁邊埔頂路、仁和路的 50 測速；塞車變慢也一樣 */
+    @Test fun daxiFreewayIgnoresGroundCameras() {
+        val near = grid()
+        for (dir in listOf(222.0, 42.0)) {
+            val start = if (dir > 180) 24.93 to 121.30 else 24.865 to 121.225
+            val path = freeway(start.first, start.second, dir, 9000.0)
+            val e = AlertEngine(near).apply { net = this@AlertEngineTest.net; warnFixed = 500 }
+            val r = drive(e, path, { if (it in 4000.0..6500.0) 35.0 else 100.0 })
+            val cams = r.flatMap { it.third }.filterIsInstance<Alert.Approach>().map { it.cam }
+            assertTrue("$dir 國道測速應該要有 $cams", cams.any { it.road == Road.EXPRESS })
+            assertTrue("$dir 不該出現平面 ${cams.filter { it.road == Road.GROUND }}", cams.none { it.road == Road.GROUND })
+            assertEquals(RoadSense.On.EXPRESS, r.last().second.on)
+        }
+    }
+
+    /** 同一段改走平面：埔頂路要提醒，國道的不提醒 */
+    @Test fun daxiGroundIgnoresFreewayCameras() {
+        val near = grid()
+        val cam = assets().first { it.name.contains("埔頂路二段72號") }
+        for (h in listOf(0.0, 90.0, 180.0, 270.0)) {
+            val p = cam.lat to cam.lon
+            val e = AlertEngine(near).apply { net = this@AlertEngineTest.net; warnFixed = 500 }
+            val cams = drive(e, listOf(move(p, h + 180, 1500.0), move(p, h, 500.0)), { 50.0 })
+                .flatMap { it.third }.filterIsInstance<Alert.Approach>().map { it.cam }
+            assertTrue("$h 要提醒埔頂路 $cams", cams.any { it.id == cam.id })
+            assertTrue("$h 不該出現國道 $cams", cams.none { it.road != Road.GROUND })
+        }
+    }
+
+    /** 全台國道測速點：沿線形以速限行駛，全部都要提醒到 */
+    @Test fun everyFreewayCameraStillAlertsWithRoadSense() {
+        val missed = ArrayList<String>(); var n = 0; var skipped = 0
+        for (c in assets().filter { it.kind == Kind.FIXED && it.name.startsWith("國道") && it.bearing != null }) {
+            val back = move(c.lat to c.lon, c.bearing!!.toDouble() + 180, 1600.0)
+            val path = try { freeway(back.first, back.second, c.bearing!!.toDouble(), 2600.0) } catch (e: AssertionError) { skipped++; continue }
+            if (path.minOf { Geo.distance(it.first, it.second, c.lat, c.lon) } > 400) { skipped++; continue }
+            n++
+            val e = AlertEngine { _, _ -> listOf(c) }.apply { net = this@AlertEngineTest.net; warnFixed = 500 }
+            val r = drive(e, path, { (c.limit ?: 100).toDouble() - 8 })
+            if (r.flatMap { it.third }.none { it is Alert.Approach }) missed.add("${c.id} ${c.name}")
+        }
+        println("國道測速點模擬 $n 個，略過 $skipped，漏報 ${missed.size} $missed")
+        assertTrue("模擬數量 $n", n > 100)
+        assertTrue("漏報 $missed", missed.size <= 2)
+    }
+
+    @Test fun passedIsAnnouncedOnce() {
+        val c = cam(Kind.FIXED, 24.0, 121.0, 60, 0f)
+        val go = drive(AlertEngine { _, _ -> listOf(c) }, listOf(move(24.0 to 121.0, 180.0, 1000.0), move(24.0 to 121.0, 0.0, 500.0)), { 60.0 })
+        val at = go.filter { it.third.any { a -> a is Alert.Passed } }
+        assertEquals(1, at.size)
+        assertTrue("${at[0].first}", at[0].first in 990.0..1060.0)
+        val shown = go.count { it.second.passed != null }
+        assertTrue("$shown", shown in 3..5)
+        // 還沒到就轉走，不算通過
+        val turn = move(24.0 to 121.0, 180.0, 150.0)
+        val away = drive(AlertEngine { _, _ -> listOf(c) }, listOf(move(24.0 to 121.0, 180.0, 1000.0), turn, move(turn, 90.0, 900.0)), { 60.0 })
+        assertEquals(0, away.sumOf { it.third.count { a -> a is Alert.Passed } })
+    }
+
     @Test fun parseBearingText() {
         assertNull(CameraRepo.parseBearing("南北雙向"))
         assertEquals(180f, CameraRepo.parseBearing("北向南"))

@@ -108,6 +108,7 @@ class SpeedService : Service(), LocationListener {
         try { car.observeForever(onCar) } catch (_: Exception) {}
         CameraRepo.load(this)
         CameraRepo.autoUpdate(this)
+        RoadNet.get(this)   // 先在背景載入國道線形
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -200,6 +201,7 @@ class SpeedService : Service(), LocationListener {
         engine.bayEnabled = Prefs.bay(this)
         engine.warnFixed = Prefs.distance(this).takeIf { it > 0 }
         engine.level = Prefs.level(this)
+        engine.net = RoadNet.get(this)
         val (state, alerts) = engine.update(
             Fix(now, loc.latitude, loc.longitude, kmh, heading)
         )
@@ -210,6 +212,7 @@ class SpeedService : Service(), LocationListener {
                 is Alert.SectionEnter -> 4
                 is Alert.SectionExit -> 3
                 is Alert.SectionOver -> 2
+                is Alert.Passed -> 1
                 is Alert.Approach -> if (it.cam.kind == Kind.BAY) 0 else 6
             }
         }?.let { announcer.play(it) }
