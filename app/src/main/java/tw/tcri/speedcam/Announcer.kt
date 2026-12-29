@@ -27,13 +27,17 @@ class Announcer private constructor(ctx: Context) {
         @Suppress("DEPRECATION") app.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
+    /** 已發出的告警數，測試用 */
+    var played = 0; private set
+
     fun play(a: Alert) {
+        played++
         val mode = Prefs.sound(app)
         val warn = a is Alert.Overspeed || a is Alert.SectionOver
         if (warn && Prefs.vibrate(app)) buzz()
         android.util.Log.i("SpeedCam", "ALERT ${text(a)}")
         if (mode == Prefs.SOUND_OFF) return
-        speaker.duck()
+        speaker.holdMusic()
         when (a) {
             is Alert.Overspeed -> tone?.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 600)
             is Alert.SectionOver -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
@@ -120,6 +124,9 @@ object Prefs {
     fun setVibrate(c: Context, v: Boolean) = put(c, "vibrate", v)
     fun bay(c: Context) = sp(c).getBoolean("bay", true)
     fun setBay(c: Context, v: Boolean) = put(c, "bay", v)
+    /** 車機上次是播放（提醒開）還是暫停（只顯示時速） */
+    fun carAlerts(c: Context) = sp(c).getBoolean("carAlerts", false)
+    fun setCarAlerts(c: Context, v: Boolean) = put(c, "carAlerts", v)
     fun navVoice(c: Context) = sp(c).getBoolean("navVoice", true)
     fun setNavVoice(c: Context, v: Boolean) = put(c, "navVoice", v)
     /** Google 語音的聲音名稱；空字串 = 預設（Google 小姐） */

@@ -40,6 +40,39 @@ class SpeedService : Service(), LocationListener {
                     ok(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION))
         }
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, SpeedService::class.java)) }
+
+        /** 暫停：只顯示時速。恢復：重新開始提醒 */
+        fun setPaused(p: Boolean) {
+            if (DriveBus.paused == p) return
+            DriveBus.paused = p
+            instance?.onPausedChanged()
+        }
+
+        private var instance: SpeedService? = null
+        /** 由車機啟動；車機中斷連線後自動停止 */
+        var fromCar = false
+
+        private const val CAR_LOST_MS = 60_000L
+        private const val PAUSED_IDLE_MS = 10 * 60_000L
+    }
+
+    private var movedAt = 0L
+    private var carConnected = false
+    private val car by lazy { androidx.car.app.connection.CarConnection(applicationContext).type }
+    private val stopAfterCar = Runnable { stopSelf() }
+    private val onCar = androidx.lifecycle.Observer<Int> { t ->
+        val on = t != null && t != androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED
+        handler.removeCallbacks(stopAfterCar)
+        // 無線連線偶爾會瞬斷，等一分鐘再停
+        if (carConnected && !on && (fromCar || DriveBus.paused)) handler.postDelayed(stopAfterCar, CAR_LOST_MS)
+        carConnected = on
+    }
+
+    private fun onPausedChanged() {
+        engine.reset()
+        movedAt = android.os.SystemClock.elapsedRealtime()
+        DriveBus.state = DriveState(speed = DriveBus.state.speed)
+        publish()
     }
 
     private lateinit var lm: LocationManager
@@ -70,6 +103,9 @@ class SpeedService : Service(), LocationListener {
         (getSystemService(NotificationManager::class.java)).createNotificationChannel(
             NotificationChannel(CH_ID, "測速偵測", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
         )
+        instance = this
+        movedAt = android.os.SystemClock.elapsedRealtime()
+        try { car.observeForever(onCar) } catch (_: Exception) {}
         CameraRepo.load(this)
         CameraRepo.autoUpdate(this)
     }
@@ -101,7 +137,11 @@ class SpeedService : Service(), LocationListener {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(watchdog)
+        handler.removeCallbacksAndMessages(null)
+        try { car.removeObserver(onCar) } catch (_: Exception) {}
+        instance = null
+        fromCar = false
+        DriveBus.paused = false
         try { lm.removeUpdates(this) } catch (_: Exception) {}
         DriveBus.listeners.remove(redrawIsland)
         island?.let { runCatching { wm?.removeView(it) } }
@@ -123,6 +163,11 @@ class SpeedService : Service(), LocationListener {
                 DriveBus.status = "GPS 訊號中斷（隧道或高架下）"
                 publish()
             }
+            // 暫停中、沒連車機又停著不動：自動結束，避免一直耗電
+            if (DriveBus.paused && !carConnected && android.os.SystemClock.elapsedRealtime() - movedAt > PAUSED_IDLE_MS) {
+                stopSelf()
+                return
+            }
             handler.postDelayed(this, 1000)
         }
     }
@@ -142,6 +187,15 @@ class SpeedService : Service(), LocationListener {
         val heading = headings.update(now, loc.latitude, loc.longitude, kmh, if (loc.hasBearing()) loc.bearing.toDouble() else null)
         prev = loc
         lastFixAt = android.os.SystemClock.elapsedRealtime()
+
+        if (kmh >= 5) movedAt = lastFixAt
+        if (DriveBus.paused) {
+            DriveBus.state = DriveState(speed = kmh.roundToInt())
+            DriveBus.hasFix = true
+            DriveBus.status = "提醒已停止，只顯示時速"
+            publish()
+            return
+        }
 
         engine.bayEnabled = Prefs.bay(this)
         engine.warnFixed = Prefs.distance(this).takeIf { it > 0 }

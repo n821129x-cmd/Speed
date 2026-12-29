@@ -13,7 +13,7 @@ import android.service.media.MediaBrowserService
  * Android Auto 入口。
  * Android Auto 不允許一般 App 自由繪圖，但音樂類 App 會顯示在分割畫面的小卡片，
  * 因此以「媒體」身分提供內容：標題＝時速，副標＝前方測速點，封面＝即時繪製的時速圖。
- * 不播放任何聲音，也不搶音訊焦點，不會中斷音樂。
+ * 卡片本身不播放聲音；只有告警出聲時才讓音樂暫停，講完恢復。
  */
 class CarMediaService : MediaBrowserService() {
 
@@ -23,23 +23,27 @@ class CarMediaService : MediaBrowserService() {
         CarSession.publish(this)
     }
 
-    override fun onGetRoot(pkg: String, uid: Int, hints: Bundle?): BrowserRoot? =
-        if (pkg == packageName || pkg in ALLOWED) BrowserRoot("root", null) else null
+    override fun onGetRoot(pkg: String, uid: Int, hints: Bundle?): BrowserRoot? {
+        if (pkg != packageName && pkg !in ALLOWED) return null
+        if (pkg == GEARHEAD) CarSession.autoStart(this)
+        return BrowserRoot("root", null)
+    }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) {
         val d = MediaDescription.Builder()
             .setMediaId("speed")
-            .setTitle("開始測速提醒")
+            .setTitle("START 測速提醒")
             .setSubtitle("顯示時速與前方測速點")
-            .setIconBitmap(ArtRenderer.idle(this))
+            .setIconBitmap(ArtRenderer.appIcon(this))
             .build()
         result.sendResult(mutableListOf(MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE)))
     }
 
     private companion object {
+        const val GEARHEAD = "com.google.android.projection.gearhead"
         /** 只開放車機與系統元件連線，避免其他 App 取得時速 */
         val ALLOWED = setOf(
-            "com.google.android.projection.gearhead",
+            GEARHEAD,
             "com.google.android.googlequicksearchbox",
             "com.google.android.carassistant",
             "com.google.android.wearable.app",
@@ -52,6 +56,7 @@ class CarMediaService : MediaBrowserService() {
 object CarSession {
     private const val MUTE = "toggle_sound"
     private const val LEVEL = "switch_level"
+    private const val START_STOP = "start_stop"
     private var session: MediaSession? = null
     private var lastKey = ""
 
@@ -62,21 +67,28 @@ object CarSession {
             session = s
             s.setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    if (DriveBus.running) return
+                    Prefs.setCarAlerts(app, true)
+                    if (DriveBus.running) { SpeedService.setPaused(false); return }
                     if (!SpeedService.canStart(app)) {
                         error(app, "請在手機開啟測速提醒並滑動啟動；要從車機啟動，請把定位改為「一律允許」")
                         return
                     }
-                    try { SpeedService.start(app) }
+                    try { SpeedService.fromCar = !DriveBus.appVisible; SpeedService.start(app) }
                     catch (e: Exception) { error(app, "請先在手機開啟 App，滑動啟動一次") }
                 }
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) = onPlay()
                 override fun onPlayFromSearch(query: String?, extras: Bundle?) = onPlay()
-                override fun onPause() = SpeedService.stop(app)
-                override fun onStop() = SpeedService.stop(app)
+                /** STOP＝停止提醒，時速照樣跑；車機中斷連線後才整個結束 */
+                override fun onPause() = onStop()
+
+                override fun onStop() {
+                    Prefs.setCarAlerts(app, false)
+                    if (DriveBus.running) SpeedService.setPaused(true)
+                }
                 override fun onCustomAction(action: String, extras: Bundle?) {
                     when (action) {
                         MUTE -> Prefs.setSound(app, if (Prefs.sound(app) == Prefs.SOUND_OFF) Prefs.SOUND_VOICE else Prefs.SOUND_OFF)
+                        START_STOP -> if (DriveBus.running && !DriveBus.paused) onStop() else onPlay()
                         LEVEL -> Prefs.setLevel(app, (Prefs.level(app).ordinal + 1) % 3)
                     }
                     publish(app)
@@ -86,14 +98,28 @@ object CarSession {
         }
     }
 
-    private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_STOP or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
+    /**
+     * 連上車機就直接顯示時速，不必先按播放；提醒開或關沿用上次的選擇。
+     * 系統不允許從背景啟動時，維持等待，由使用者按播放。
+     */
+    fun autoStart(ctx: Context) {
+        if (DriveBus.running || !SpeedService.canStart(ctx)) return
+        try {
+            SpeedService.fromCar = !DriveBus.appVisible
+            DriveBus.paused = !Prefs.carAlerts(ctx)
+            SpeedService.start(ctx.applicationContext)
+        } catch (e: Exception) { DriveBus.paused = false; SpeedService.fromCar = false }
+    }
+
+    /** 主按鈕由 Android Auto 繪製：只宣告「停止」不宣告「暫停」，進行中就會是 ■ 而不是 ❚❚ */
+    private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_STOP or
+            PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
 
     fun publish(ctx: Context) {
         val s = get(ctx)
         val st = DriveBus.state
         val nav = NavBus.step?.takeIf { Card.navFirst(st, it) }
-        val active = DriveBus.running || nav != null
+        val active = DriveBus.running && !DriveBus.paused
         val speed = if (DriveBus.hasFix) "${st.speed} km/h" else "-- km/h"
         val title = when {
             nav != null -> Texts.navTitle(nav)
@@ -103,11 +129,11 @@ object CarSession {
         val line = when {
             nav != null -> listOf(nav.place, if (DriveBus.running) speed else "").filter { it.isNotEmpty() }.joinToString("・")
             DriveBus.running -> Texts.line(st, DriveBus.hasFix)
-            else -> "按播放開始"
+            else -> "按 START 開始"
         }
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
-        val key = "$title|$line|${st.over}|$active|$sound|$level|${NavBus.icon?.generationId}"
+        val key = "$title|$line|${st.over}|$active|${DriveBus.running}|${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key
 
@@ -127,6 +153,12 @@ object CarSession {
                 .setState(
                     if (active) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (active) 1f else 0f
+                )
+                .addCustomAction(
+                    PlaybackState.CustomAction.Builder(
+                        START_STOP, if (active) "STOP" else "START",
+                        if (active) R.drawable.ic_stop else R.drawable.ic_start
+                    ).build()
                 )
                 .addCustomAction(
                     PlaybackState.CustomAction.Builder(

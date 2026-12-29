@@ -3,7 +3,6 @@ package tw.tcri.speedcam
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -396,13 +395,13 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
 object ArtRenderer {
     private const val N = 320
 
-    /** 依目前狀態選擇內容：交流道、測速、時速或待機 */
+    /** 依目前狀態選擇內容：交流道、測速、時速；暫停或尚未開始時只有時速 */
     fun card(ctx: Context): Bitmap {
         val n = NavBus.step
         return when {
             n != null && Card.navFirst(DriveBus.state, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) DriveBus.state.speed else null)
-            DriveBus.running -> cover(ctx, DriveBus.state, DriveBus.hasFix)
-            else -> idle(ctx)
+            DriveBus.running -> cover(ctx, DriveBus.state, DriveBus.hasFix, n.takeIf { !DriveBus.paused })
+            else -> cover(ctx, DriveState(), false, null)
         }
     }
 
@@ -470,7 +469,7 @@ object ArtRenderer {
         g.restore()
     }
 
-    fun cover(ctx: Context, s: DriveState, fix: Boolean): Bitmap {
+    fun cover(ctx: Context, s: DriveState, fix: Boolean, next: NavStep? = null): Bitmap {
         val b = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888); val g = Canvas(b)
         val n = N.toFloat()
         val alerting = s.cam != null || s.section != null
@@ -481,6 +480,7 @@ object ArtRenderer {
             else -> bg.color = 0xFF1B1615.toInt()
         }
         g.drawRect(0f, 0f, n, n, bg)
+        if (!alerting && next != null) { withNext(g, s, fix, next); return b }
         val t = if (fix) "${s.speed}" else "--"
         val p = paint(Color.WHITE).apply { typeface = BLACK; textSize = if (t.length > 2) 150f else 190f }
         val lim = s.limit
@@ -497,7 +497,23 @@ object ArtRenderer {
         return b
     }
 
-    fun idle(ctx: Context): Bitmap = Bitmap.createScaledBitmap(
-        BitmapFactory.decodeResource(ctx.resources, R.drawable.art_sign), N, N, true
-    )
+    /** 上面時速、下面導航下一步的箭頭，整段導航都看得到 */
+    private fun withNext(g: Canvas, s: DriveState, fix: Boolean, n: NavStep) {
+        val w = N.toFloat(); val top = 178f
+        val num = paint(Color.WHITE).apply { typeface = BLACK; textSize = 138f }
+        g.centerText(if (fix) "${s.speed}" else "--", w / 2, 72f, num)
+        g.centerText("km/h", w / 2, 150f, paint(0xCCFFFFFF.toInt()).apply { typeface = BOLD; textSize = 28f })
+        g.drawRect(0f, top, w, w, paint(if (n.important) 0xFF16733A.toInt() else 0xFF3A3A3F.toInt()))
+        g.save(); g.translate(10f, top + 13f); arrow(g, 116f, n, NavBus.icon, Color.WHITE); g.restore()
+        val p = paint(Color.WHITE).apply { typeface = BLACK; textSize = 50f }
+        val cx = (134f + w - 8f) / 2; val room = w - 8f - 134f
+        fun fit(t: String, y: Float) { while (p.measureText(t) > room && p.textSize > 18) p.textSize -= 1; g.centerText(t, cx, y, p) }
+        fit(n.meters?.let { if (it >= 1000) "%.1f".format(java.util.Locale.US, it / 1000.0).removeSuffix(".0") + " km" else "$it m" } ?: "", top + 46f)
+        p.typeface = BOLD; p.textSize = 38f
+        fit(n.instruction.take(8), top + 104f)
+    }
+
+    fun appIcon(ctx: Context): Bitmap = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888).also {
+        ContextCompat.getDrawable(ctx, R.mipmap.ic_launcher)?.run { setBounds(0, 0, N, N); draw(Canvas(it)) }
+    }
 }

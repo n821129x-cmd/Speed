@@ -1,0 +1,40 @@
+package tw.tcri.speedcam
+
+import android.graphics.Bitmap
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** 把車機小卡片的各種畫面存成圖片，供人工檢查 */
+@RunWith(AndroidJUnit4::class)
+class CardPicturesTest {
+    private val ins = InstrumentationRegistry.getInstrumentation()
+    private val ctx = ins.targetContext
+
+    @Test fun saveCards() = ins.runOnMainSync {
+        val dir = File(ctx.filesDir, "cards").apply { mkdirs() }
+        fun save(name: String) = File(dir, "$name.png").outputStream().use { ArtRenderer.card(ctx).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        fun nav(d: String, t: String) = NavBus.set(ctx, NavParser.parse(d, t), null)
+        val cam = Cam("x", Kind.FIXED, "測試", 0.0, 0.0, 110, null)
+        val voice = Prefs.navVoice(ctx); Prefs.setNavVoice(ctx, false)
+
+        save("0-未開始")
+        DriveBus.running = true; DriveBus.hasFix = true; DriveBus.state = DriveState(speed = 98)
+        nav("4.6 公里", "靠右下交流道 324 號出口 大灣 / 臺南")
+        DriveBus.paused = true; save("1-暫停"); DriveBus.paused = false
+        save("2-導航中")
+        nav("6 公里", "左轉走中正路"); save("3-導航中轉彎")
+        nav("800 公尺", "靠右下交流道 324 號出口 大灣 / 臺南"); save("4-交流道800")
+        nav("250 公尺", "靠左行駛"); save("5-岔路250")
+        NavBus.set(ctx, null, null)
+        DriveBus.state = DriveState(98, cam, 400, 500, false, 110); save("6-測速點")
+        DriveBus.state = DriveState(122, cam, 300, 500, true, 110); save("7-超速")
+
+        DriveBus.running = false; DriveBus.hasFix = false; DriveBus.state = DriveState()
+        Prefs.setNavVoice(ctx, voice); CarSession.publish(ctx)
+        assertEquals(8, dir.listFiles()!!.size)
+    }
+}

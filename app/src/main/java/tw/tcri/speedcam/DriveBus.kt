@@ -3,6 +3,8 @@ package tw.tcri.speedcam
 /** 服務與畫面之間的狀態。只在主執行緒使用。 */
 object DriveBus {
     var running = false
+    /** 提醒暫停：GPS 照跑、只顯示時速，不提醒也不出聲 */
+    var paused = false
     /** 主畫面正在前景 */
     var appVisible = false
     /** 小視窗開著 */
@@ -19,7 +21,7 @@ object DriveBus {
 object Card {
     /** 超速 > 300 公尺內的交流道 > 測速點 > 2 公里內的交流道、500 公尺內的轉彎 > 時速 */
     fun navFirst(s: DriveState, n: NavStep?): Boolean {
-        if (n == null) return false
+        if (n == null || DriveBus.paused) return false
         if (!DriveBus.running) return true
         if (s.over) return false
         val d = n.meters ?: return false
@@ -39,13 +41,14 @@ object Texts {
     /** Android Auto 第二行 */
     fun line(s: DriveState, hasFix: Boolean): String {
         if (!hasFix) return "等待 GPS 訊號"
+        if (DriveBus.paused) return "提醒已停止，按 START 開始"
         val c = s.cam
         if (c != null) return "${c.kind.label} ${distance(s.meters)}" + (c.limit?.let { "・限 $it" } ?: "")
         s.section?.let {
             return "區間平均 ${it.avg.toInt()}" + (it.cam.limit?.let { l -> "／限 $l" } ?: "") + "・剩 ${distance(it.remaining.toInt())}"
         }
-        // 交流道還遠時，時速優先，下一步放在第二行
-        NavBus.step?.takeIf { it.important }?.let { return "下一步 ${navTitle(it)}" }
+        // 還遠時，時速優先，下一步放在第二行
+        NavBus.step?.let { return "下一步 ${navTitle(it)}" }
         return "附近沒有測速點"
     }
 }

@@ -109,6 +109,14 @@ fi
 say "閃退紀錄"
 adb logcat -d -b crash | grep -A12 "$P" | tee -a $LOG
 echo "本 App 閃退次數: $(adb logcat -d -b crash | grep -c "Process: $P")" | tee -a $LOG
-say "車機介面測試"
-gradle connectedDebugAndroidTest --no-daemon -q > /tmp/it.log 2>&1 && echo "通過" | tee -a $LOG || { echo "失敗" | tee -a $LOG; grep -E "Assertion|逾時|FAILED|e: |error" /tmp/it.log | cut -c1-300 | sed -n 1,20p | tee -a $LOG; }
+say "車機介面測試（同時餵 GPS）"
+adb shell am force-stop $P; adb logcat -c
+gradle assembleDebugAndroidTest --no-daemon -q 2>&1 | grep -E "e: |error|FAILED" | cut -c1-300 | tee -a $LOG
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >> $LOG
+feed -26 90 & F=$!
+adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | grep -vE "^\s+at (org\.junit|java|android|androidx)" | cut -c1-300 | tee -a $LOG
+kill $F 2>/dev/null
+adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停).*" | tee -a $LOG
+mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done
+convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 4x2 -geometry +4+4 -background '#111' $O/15-car-cards.png
 exit 0

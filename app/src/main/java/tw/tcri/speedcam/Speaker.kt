@@ -114,20 +114,20 @@ class Speaker(private val ctx: Context) {
         false
     }
 
-    // ---------- 音訊焦點：播報時請音樂降低音量，講完立刻恢復 ----------
+    // ---------- 音訊焦點：播報時音樂自動暫停，講完自動恢復 ----------
 
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
     private var pending = 0
     private var held = false
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attrs).build()
     private val release = Runnable {
         if (pending <= 0 && held) { audio.abandonAudioFocusRequest(focus); held = false }
     }
 
     /** 提示音與語音開始前呼叫；沒有語音時約 1.5 秒後自動釋放 */
-    fun duck() {
+    fun holdMusic() {
         main.removeCallbacks(release)
         if (!held) held = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         main.postDelayed(release, 1500)
@@ -136,13 +136,13 @@ class Speaker(private val ctx: Context) {
     private fun finished() = main.post {
         pending = maxOf(0, pending - 1)
         main.removeCallbacks(release)
-        main.postDelayed(release, 300)
+        main.postDelayed(release, 500)
     }
 
     /** urgent = true 會插隊蓋掉正在播的內容（超速警告用） */
     fun say(text: String, urgent: Boolean = false) {
         if (!ready) return
-        duck()
+        holdMusic()
         pending++
         val r = tts?.speak(
             text,

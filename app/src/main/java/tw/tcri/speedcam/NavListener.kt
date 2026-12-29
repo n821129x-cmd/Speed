@@ -31,9 +31,12 @@ class NavListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != MAPS) return
         val n = sbn.notification ?: return
-        if (n.flags and Notification.FLAG_ONGOING_EVENT == 0) return
-        if (n.category != null && n.category != Notification.CATEGORY_NAVIGATION) return
         val x = n.extras
+        if (n.flags and Notification.FLAG_ONGOING_EVENT == 0 || (n.category != null && n.category != Notification.CATEGORY_NAVIGATION)) {
+            // 不是導航指示；留下紀錄，方便日後 Google 改格式時查原因
+            NavLog.add(this, "（略過）" + x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT)?.toString(), "類別=${n.category}")
+            return
+        }
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString()
         NavLog.add(this, title, text, x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
@@ -70,7 +73,7 @@ object NavBus {
 
     fun set(ctx: Context, s: NavStep?, i: Bitmap?) {
         step = s; icon = i
-        if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx)) Announcer.get(ctx).nav(it) }
+        if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused) Announcer.get(ctx).nav(it) }
         DriveBus.notifyChanged()
         CarSession.publish(ctx)
     }

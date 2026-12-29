@@ -65,13 +65,29 @@ class CarCardTest {
         c.transportControls.sendCustomAction("toggle_sound", null)
         until("關閉聲音") { Prefs.sound(ctx) == Prefs.SOUND_OFF }
 
-        c.transportControls.pause()
-        until("暫停") { c.playbackState?.state == PlaybackState.STATE_PAUSED && !DriveBus.running }
-
-        c.transportControls.play()
-        until("再次播放") { DriveBus.running }
+        assertEquals("進行中要顯示停止鍵", 0L, c.playbackState!!.actions and PlaybackState.ACTION_PAUSE)
+        assertEquals("STOP", c.playbackState!!.customActions.first().name)
         c.transportControls.stop()
-        until("停止") { !DriveBus.running }
+        until("停止後仍在跑時速") { c.playbackState?.state == PlaybackState.STATE_PAUSED && DriveBus.running && DriveBus.paused }
+        assertTrue(c.metadata!!.getString(MediaMetadata.METADATA_KEY_TITLE).endsWith("km/h"))
+        // 有餵 GPS 時：暫停中時速要持續更新，而且完全不提醒
+        val said = Announcer.get(ctx).played
+        val seen = HashSet<Int>()
+        val end = System.currentTimeMillis() + 15_000
+        while (System.currentTimeMillis() < end) {
+            Regex("(\\d+) km/h").find(c.metadata!!.getString(MediaMetadata.METADATA_KEY_TITLE))?.let { seen.add(it.groupValues[1].toInt()) }
+            Thread.sleep(200)
+        }
+        android.util.Log.i("SpeedCam", "暫停中顯示的時速：$seen，提醒次數：${Announcer.get(ctx).played - said}")
+        assertEquals(said, Announcer.get(ctx).played)
+
+        assertEquals("START", c.playbackState!!.customActions.first().name)
+        c.transportControls.sendCustomAction("start_stop", null)
+        until("按 START 恢復") { DriveBus.running && !DriveBus.paused && c.playbackState?.state == PlaybackState.STATE_PLAYING }
+        c.transportControls.pause()
+        until("暫停鍵與 STOP 相同") { DriveBus.paused }
+        SpeedService.stop(ctx)
+        until("結束") { !DriveBus.running && !DriveBus.paused }
         ins.runOnMainSync { b.disconnect() }
         Prefs.setLevel(ctx, 0); Prefs.setSound(ctx, Prefs.SOUND_VOICE)
     }

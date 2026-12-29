@@ -58,7 +58,9 @@ class MainActivity : AppCompatActivity() {
         bindSwitch(R.id.rowVibrate, R.id.swVibrate, Prefs.vibrate(this)) { Prefs.setVibrate(this, it) }
         bindSwitch(R.id.rowNavVoice, R.id.swNavVoice, Prefs.navVoice(this)) { Prefs.setNavVoice(this, it) }
         v<View>(R.id.rowVoice).setOnClickListener { pickVoice() }
-        v<View>(R.id.rowNav).setOnClickListener { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        v<View>(R.id.rowNav).setOnClickListener { askNavAccess() }
+        v<View>(R.id.tvNavHint).setOnClickListener { askNavAccess() }
+        v<View>(R.id.cardAlert).setOnClickListener { if (DriveBus.paused) SpeedService.setPaused(false) }
         v<View>(R.id.rowLog).setOnClickListener { showLog() }
         v<View>(R.id.rowPip).setOnClickListener { openMini() }
         bindSwitch(R.id.rowBay, R.id.swBay, Prefs.bay(this)) { Prefs.setBay(this, it) }
@@ -132,9 +134,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showNotes() {
         fun note(id: Int, t: String) { v<TextView>(id).text = t }
+        v<View>(R.id.tvNavHint).visibility = if (NavListener.enabled(this)) View.GONE else View.VISIBLE
         val d = Prefs.distance(this)
         note(R.id.rowDistanceNote, if (d == 0) "依車速調整：時速 60 約 480 公尺，100 約 800 公尺" else "前方 $d 公尺開始提醒")
-        note(R.id.rowSoundNote, listOf("提示音加語音播報", "只有提示音，不講話", "完全不出聲，只看畫面")[Prefs.sound(this)])
+        note(R.id.rowSoundNote, listOf("提示音加語音，播報時音樂自動暫停", "只有提示音，響的時候音樂暫停", "完全不出聲，只看畫面")[Prefs.sound(this)])
         note(R.id.rowPictureNote, listOf("測速點以大圖顯示", "小圖加文字", "不顯示圖片")[Prefs.picture(this)])
         note(R.id.rowNavNote, if (NavListener.enabled(this)) "已允許，Google 地圖導航時自動顯示" else "未允許，按這裡開啟「測速提醒」的通知存取")
         note(R.id.rowOverlayNote, if (Settings.canDrawOverlays(this)) "已開啟，偵測中顯示在其他 App 上方" else "未開啟，按這裡到系統設定允許")
@@ -225,12 +228,14 @@ class MainActivity : AppCompatActivity() {
         }
         v<View>(R.id.imgSection).visibility = if (pic == Prefs.PIC_TEXT) View.GONE else View.VISIBLE
         v<TextView>(R.id.tvKind).text = when {
+            cam == null && running && DriveBus.paused && System.currentTimeMillis() >= demoUntil -> "提醒已停止"
             cam == null -> if (running) (if (fix) "附近沒有測速點" else "等待 GPS 訊號") else "準備好了"
             pointOver -> "超速 ${s.speed - s.limit!!}\n請減速"
             else -> "${Texts.distance(s.meters)}\n${cam.kind.label}"
         }
         v<TextView>(R.id.tvKind).setTextColor(ContextCompat.getColor(this, if (pointOver) R.color.danger else R.color.text))
         v<TextView>(R.id.tvName).text = when {
+            cam == null && running && DriveBus.paused -> "只顯示時速，點這裡開始提醒"
             cam == null -> "已載入 ${CameraRepo.count} 個提醒點"
             cam.kind == Kind.BAY -> cam.name + "，可能有臨時測速"
             else -> cam.name
@@ -318,12 +323,24 @@ class MainActivity : AppCompatActivity() {
             render()
             return
         }
+        SpeedService.setPaused(false)
+        SpeedService.fromCar = false
         SpeedService.start(this)
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == 100) ensurePermissionsThenStart(asked = true)
+    }
+
+    /** 自行安裝的 App 在 Android 13 以上，要先解除「受限制的設定」才能開通知存取 */
+    private fun askNavAccess() {
+        if (NavListener.enabled(this)) { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return }
+        AlertDialog.Builder(this).setTitle("開啟「走哪條」")
+            .setMessage("1. 按「前往開啟」，找到「測速提醒」並允許\n\n2. 如果出現「受限制的設定」：回來按「解除限制」，點右上角 ⋮ →「允許受限制的設定」，再做一次步驟 1\n\n只會讀取 Google 地圖的導航通知。")
+            .setPositiveButton("前往開啟") { _, _ -> open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            .setNeutralButton("解除限制") { _, _ -> open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+            .setNegativeButton("取消", null).show()
     }
 
     private fun askBackground() {
