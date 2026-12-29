@@ -5,12 +5,20 @@
         <LinearLayout android:id="@+id/rowDistance" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_distance" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
-                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="提前提醒距離" />
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="第一段提醒（公尺）" />
                 <TextView android:id="@+id/rowDistanceNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
             </LinearLayout>
 
         </LinearLayout>
         <tw.tcri.speedcam.TabsView android:id="@+id/segDistance" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        <LinearLayout android:id="@+id/rowNear" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_distance" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="第二段提醒（公尺）" />
+                <TextView android:id="@+id/rowNearNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segNear" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         <LinearLayout android:id="@+id/rowSound" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_sound" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
@@ -115,6 +123,14 @@
             <ImageView android:id="@+id/chevAuto" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
         </LinearLayout>
         <TextView android:id="@+id/autoSteps" style="@style/B" android:textColor="@color/text" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:paddingBottom="8dp" android:text="@string/auto_steps" />
+        <LinearLayout android:id="@+id/rowWeather" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_weather" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="車機顯示天氣" />
+                <TextView android:id="@+id/rowWeatherNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="會把大約位置（約 5 公里內）傳給 Open-Meteo 查詢" />
+            </LinearLayout>
+            <androidx.appcompat.widget.SwitchCompat android:id="@+id/swWeather" android:layout_width="wrap_content" android:layout_height="48dp" android:contentDescription="車機顯示天氣" />
+        </LinearLayout>
         <LinearLayout android:id="@+id/rowBackground" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_test" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">

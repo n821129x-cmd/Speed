@@ -11,6 +11,8 @@ data class Fix(val timeMs: Long, val lat: Double, val lon: Double, val kmh: Doub
 sealed class Alert {
     /** 接近固定式測速、區間起點或避車彎（每點一次） */
     data class Approach(val cam: Cam, val meters: Int) : Alert()
+    /** 第二段提醒：更靠近測速點時再提醒一次（每點一次，避車彎不提醒） */
+    data class Near(val cam: Cam, val meters: Int) : Alert()
     /** 瞬時超速（重複提醒） */
     data class Overspeed(val speed: Int, val limit: Int) : Alert()
     /** 已通過固定測速點 */
@@ -77,6 +79,11 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
     /** 提前幾公尺提醒；null = 依車速自動 */
     var warnFixed: Int? = null
 
+    /** 第二段提醒的距離；null = 只提醒一段 */
+    var nearFixed: Int? = null
+    private val nearDone = HashSet<String>()
+    private val firstAt = HashMap<String, Long>()
+
     /** 目前走高架還是平面；AUTO 由車速判斷 */
     var level = Level.AUTO
     private var fastSince = 0L
@@ -106,7 +113,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
     private val prevStartDist = HashMap<String, Double>()
 
     fun reset() {
-        alerted.clear(); prevStartDist.clear()
+        alerted.clear(); prevStartDist.clear(); nearDone.clear(); firstAt.clear()
         sec = null; last = null; overActive = false
         ahead = null; passed = null; sense.reset(); onNet.clear()
         tracks.clear(); shown = null
@@ -129,6 +136,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
 
         // 離開後重置，下次經過會再提醒
         alerted.entries.removeAll { (_, c) -> Geo.distance(f.lat, f.lon, c.lat, c.lon) > warn * 1.8 }
+        nearDone.retainAll(alerted.keys); firstAt.keys.retainAll(alerted.keys)
 
         var best: Cam? = null
         var bestD = Double.MAX_VALUE
@@ -171,7 +179,17 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         if (best != null && f.kmh > 15 && !alerted.containsKey(best.id)) {
             alerted[best.id] = best
             announced = true
+            firstAt[best.id] = f.timeMs
+            // 一出現就已經在第二段距離內（例如剛轉彎），只提醒這一次
+            if (nearFixed.let { it != null && bestD <= it }) nearDone.add(best.id)
             out.add(Alert.Approach(best, bestD.roundToInt()))
+        } else if (best != null && f.kmh > 15 && best.kind != Kind.BAY && nearFixed.let { it != null && bestD <= it } && best.id !in nearDone) {
+            nearDone.add(best.id)
+            // 和第一段隔不到 4 秒就不重複
+            if (f.timeMs - (firstAt[best.id] ?: 0L) >= 4000) {
+                announced = true
+                out.add(Alert.Near(best, bestD.roundToInt()))
+            }
         }
 
         val activeSection = section ?: sec?.let { sectionState(f) }

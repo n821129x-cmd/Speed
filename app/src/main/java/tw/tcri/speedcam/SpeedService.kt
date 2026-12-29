@@ -191,6 +191,7 @@ class SpeedService : Service(), LocationListener {
         lastFixAt = android.os.SystemClock.elapsedRealtime()
 
         if (kmh >= 5) movedAt = lastFixAt
+        Weather.tick(this, loc.latitude, loc.longitude)
         if (DriveBus.paused) {
             DriveBus.state = DriveState(speed = kmh.roundToInt())
             DriveBus.hasFix = true
@@ -201,6 +202,7 @@ class SpeedService : Service(), LocationListener {
 
         engine.bayEnabled = Prefs.bay(this)
         engine.warnFixed = Prefs.distance(this).takeIf { it > 0 }
+        engine.nearFixed = Prefs.nearDistance(this).takeIf { it > 0 }
         engine.level = Prefs.level(this)
         engine.net = RoadNet.get(this)
         val (state, alerts) = engine.update(
@@ -214,6 +216,7 @@ class SpeedService : Service(), LocationListener {
                 is Alert.SectionExit -> 3
                 is Alert.SectionOver -> 2
                 is Alert.Passed -> 1
+                is Alert.Near -> 6
                 is Alert.Approach -> if (it.cam.kind == Kind.BAY) 0 else 6
             }
         }

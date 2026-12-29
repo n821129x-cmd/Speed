@@ -130,6 +130,21 @@ class AlertEngineTest {
         }
     }
 
+    /** 兩段提醒：第一段、第二段各一次；第二段可關閉；剛轉彎就很近時只提醒一次 */
+    @Test fun twoStageWarning() {
+        val c = cam(Kind.FIXED, 24.0, 121.0, 60, 0f)
+        fun run(far: Int, near: Int?, from: Double) = drive(AlertEngine { _, _ -> listOf(c) }.apply { warnFixed = far; nearFixed = near },
+            listOf(move(24.0 to 121.0, 180.0, from), 24.002 to 121.0), { 55.0 }).flatMap { it.third }.filter { it is Alert.Approach || it is Alert.Near }
+        for ((far, near) in listOf(500 to 100, 500 to 300, 800 to 200, 1000 to 300)) {
+            val a = run(far, near, far + 200.0)
+            assertEquals(2, a.size)
+            assertEquals(far.toDouble(), (a[0] as Alert.Approach).meters.toDouble(), 20.0)
+            assertEquals(near.toDouble(), (a[1] as Alert.Near).meters.toDouble(), 20.0)
+        }
+        assertEquals(1, run(500, null, 700.0).size)
+        assertEquals(1, run(500, 200, 150.0).size)
+    }
+
     @Test fun sectionAverageAndAdvice() {
         val a = 24.0 to 120.5; val b = move(a, 0.0, 6000.0)
         val c = cam(Kind.SECTION, a.first, a.second, 90, 0f, end = b, len = 6000)

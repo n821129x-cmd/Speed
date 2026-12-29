@@ -120,18 +120,18 @@ object CarSession {
     private const val BLANK = "\u00A0"
 
     /**
-     * 框框下方的文字：第一行是什麼狀況，第二行是地點。
+     * 框框下方的文字：第一行是什麼狀況，第二行是大概地點；沒事時第二行顯示天氣。
      * 時速、距離、速限在圖上已經很大，這裡不重複；也不放每秒會變的數字，避免文字一直閃。
      */
-    internal fun carText(s: DriveState, nav: NavStep?): Pair<String, String> = when {
+    internal fun carText(s: DriveState, nav: NavStep?, weather: String): Pair<String, String> = when {
         nav != null -> nav.place to ""
         !DriveBus.running -> "按 START 開始" to ""
         !DriveBus.hasFix -> "等待 GPS 訊號" to ""
-        DriveBus.paused -> "提醒已停止" to ""
-        s.cam != null -> (if (s.over) "超速，請減速" else s.cam.kind.label) to s.cam.name
-        s.passed != null -> s.passed.name to ""                  // 「已通過」寫在圖上
-        s.section != null -> (if (!s.section.over) "區間測速" else s.section.keepBelow?.let { "請維持 $it 以下" } ?: "區間超速，請減速") to s.section.cam.name
-        else -> "沒有測速" to ""
+        DriveBus.paused -> "提醒已停止" to weather
+        s.cam != null -> (if (s.over) "超速，請減速" else s.cam.kind.label) to PlaceName.rough(s.cam.name)
+        s.passed != null -> PlaceName.rough(s.passed.name) to weather                  // 「已通過」寫在圖上
+        s.section != null -> (if (!s.section.over) "區間測速" else s.section.keepBelow?.let { "請維持 $it 以下" } ?: "區間超速，請減速") to PlaceName.rough(s.section.cam.name)
+        else -> "沒有測速" to weather
     }.let { (a, b) -> a.ifBlank { BLANK } to b.ifBlank { BLANK } }
 
     fun publish(ctx: Context) {
@@ -139,7 +139,7 @@ object CarSession {
         val st = DriveBus.state
         val nav = NavBus.step?.takeIf { Card.navFirst(st, it) }
         val active = DriveBus.running && !DriveBus.paused
-        val (title, place) = carText(st, nav)
+        val (title, place) = carText(st, nav, Weather.line(ctx))
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
         val key = "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +

@@ -14,6 +14,8 @@ import kotlin.math.tanh
 enum class Chime(private vararg val notes: IntArray) {
     /** 接近測速：三聲短促 */
     APPROACH(n(1760, 130), n(0, 60), n(1760, 130), n(0, 60), n(1760, 200)),
+    /** 第二段，已經很近：五聲更急、更高 */
+    NEAR(n(2093, 80), n(0, 40), n(2093, 80), n(0, 40), n(2093, 80), n(0, 40), n(2093, 80), n(0, 40), n(2093, 180)),
     /** 避車彎：兩聲較低 */
     BAY(n(1319, 120), n(0, 70), n(1319, 160)),
     /** 超速：高低交替，最急 */
@@ -57,6 +59,7 @@ enum class Chime(private vararg val notes: IntArray) {
         fun of(a: Alert) = when (a) {
             is Alert.Overspeed -> OVER
             is Alert.Approach -> if (a.cam.kind == Kind.BAY) BAY else APPROACH
+            is Alert.Near -> NEAR
             is Alert.Passed -> PASSED
             is Alert.SectionEnter -> SECTION_IN
             is Alert.SectionOver -> SECTION_OVER

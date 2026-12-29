@@ -78,6 +78,7 @@ class Announcer private constructor(ctx: Context) {
                     Kind.BAY -> "避車彎，可能有臨時測速"
                 } + lim(a.cam.limit)
             }
+            is Alert.Near -> "${maxOf(50, (a.meters + 25) / 50 * 50)} 公尺，" + (if (a.cam.kind == Kind.SECTION) "區間測速" else "測速照相") + lim(a.cam.limit)
             is Alert.Overspeed -> "超速，目前 ${a.speed}，速限 ${a.limit}，請減速"
             is Alert.Passed -> "已通過測速點"
             is Alert.SectionEnter -> "進入區間測速，全長 " +
@@ -106,8 +107,16 @@ object Prefs {
     fun volume(c: Context) = sp(c).getInt("volume", 2).coerceIn(0, 2)
     fun setVolume(c: Context, v: Int) = put(c, "volume", v)
     fun gain(c: Context) = floatArrayOf(0.15f, 0.4f, 1f)[volume(c)]
-    /** 提前幾公尺提醒，0 = 依車速 */
-    fun distance(c: Context) = sp(c).getInt("distance", 500)
+    /** 第一段：提前幾公尺提醒，0 = 依車速 */
+    val FAR = listOf(500, 800, 1000, 0)
+    fun distance(c: Context) = sp(c).getInt("distance", 500).let { if (it in FAR) it else 500 }
+    /** 第二段：靠近時再提醒一次，0 = 關閉 */
+    val NEAR = listOf(100, 200, 300, 0)
+    fun nearDistance(c: Context) = sp(c).getInt("near", 200).let { if (it in NEAR) it else 200 }
+    fun setNearDistance(c: Context, v: Int) = put(c, "near", v)
+    /** 車機框下顯示天氣 */
+    fun weather(c: Context) = sp(c).getBoolean("weather", true)
+    fun setWeather(c: Context, v: Boolean) = put(c, "weather", v)
     fun setDistance(c: Context, v: Int) = put(c, "distance", v)
     fun level(c: Context) = AlertEngine.Level.values()[sp(c).getInt("level", 0).coerceIn(0, 2)]
     fun setLevel(c: Context, v: Int) = put(c, "level", v)

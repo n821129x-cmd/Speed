@@ -18,7 +18,7 @@ class CardPicturesTest {
         val dir = File(ctx.filesDir, "cards").apply { mkdirs() }
         fun save(name: String): Pair<String, String> {
             File(dir, "$name.png").outputStream().use { ArtRenderer.card(ctx).compress(Bitmap.CompressFormat.PNG, 100, it) }
-            val t = CarSession.carText(DriveBus.state, NavBus.step?.takeIf { Card.navFirst(DriveBus.state, it) })
+            val t = CarSession.carText(DriveBus.state, NavBus.step?.takeIf { Card.navFirst(DriveBus.state, it) }, "多雲 24°・降雨 30%")
             android.util.Log.i("SpeedCam", "卡片文字 $name｜${t.first}｜${t.second}")
             return t
         }
