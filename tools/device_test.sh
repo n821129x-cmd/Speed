@@ -59,7 +59,7 @@ wait $F; alerts | tee -a $LOG
 
 say "懸浮膠囊：點一下展開，再按關閉"
 adb logcat -b events -c; feed -26 4 & F=$!
-sleep 4; adb shell input tap 110 318; sleep 1; shot 05-island-menu; adb shell input tap 533 318; sleep 1; shot 05-island-closed
+sleep 4; adb shell input tap 110 446; sleep 1; shot 05-island-menu; adb shell input tap 533 446; sleep 1; shot 05-island-closed
 echo "膠囊開關設定：$(adb shell run-as $P cat shared_prefs/speedcam.xml | grep -o 'island" value="[a-z]*')" | tee -a $LOG
 wait $F; echo "行車 30 秒內通知更新次數：$(adb logcat -b events -d | grep notification_enqueue | grep -c $P)" | tee -a $LOG
 
