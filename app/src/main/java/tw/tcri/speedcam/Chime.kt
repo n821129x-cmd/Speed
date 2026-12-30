@@ -23,7 +23,7 @@ enum class Tone(
 }
 
 /** 算好的聲音。cueMs = 語音或下一個聲音從哪裡接著講，其餘是尾音 */
-class Sound(val pcm: ShortArray, val cueMs: Int) { val ms get() = (pcm.size * 1000L / Chime.RATE).toInt() }
+class Sound(val pcm: ShortArray, val cueMs: Int, val rate: Int) { val ms get() = (pcm.size * 1000L / rate).toInt() }
 
 /**
  * 提示音。自己合成波形，不用系統內建嗶聲：內建嗶聲很短，車機切換音源時開頭常被吃掉。
@@ -71,67 +71,92 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
             } else phase = 0.0
             at += n
         }
-        return Sound(out, beeps.sumOf { it[1] })
+        return Sound(out, beeps.sumOf { it[1] }, RATE)
     }
 
     private fun bell(t: Tone): Sound {
-        val len = (t.decay * 3.2 * RATE).toInt()
-        val starts = bell.map { (it.at * t.pace * RATE / 1000).toInt() }
-        val x = DoubleArray(starts.last() + len)
-        val rise = (t.attack * RATE).toInt()
-        val end = RATE * 30 / 1000
-        for ((k, note) in bell.withIndex()) {
-            val f = 440 * 2.0.pow((note.midi - t.down - 69) / 12.0)
-            // 高次諧波衰減較快，尾音變暖；最後一個是微微走音的合聲，聽起來比較厚
-            val parts = t.harm.mapIndexed { i, h -> Triple(f * (i + 1), h, t.decay / (1 + .55 * i)) } + Triple(f * 1.003, .25, t.decay)
-            for ((hz, h, tau) in parts) {
-                // 遞迴產生衰減的正弦波，比每點都算 sin、exp 快很多
-                val r = exp(-1 / (tau * RATE)); val w = 2 * PI * hz / RATE
-                val c = 2 * r * cos(w); val r2 = r * r
-                var y1 = -sin(w) / r; var y0 = 0.0        // y[-1]、y[0]
-                for (i in 0 until len) {
-                    var v = y0 * h * note.gain
-                    if (i < rise) v *= .5 - .5 * cos(PI * i / rise)      // 柔和起音，沒有敲擊感
-                    if (len - i < end) v *= (len - i).toDouble() / end
-                    x[starts[k] + i] += v
-                    val y = c * y0 - r2 * y1; y1 = y0; y0 = y
-                }
-            }
+        val starts = bell.map { (it.at * t.pace * SOFT_RATE / 1000).toInt() }
+        val x = FloatArray(starts.last() + (t.decay * 3.2 * SOFT_RATE).toInt())
+        for ((k, b) in bell.withIndex()) {
+            val w = note(t, b.midi); val g = b.gain.toFloat()
+            blocks(w.size) { from, to -> add(x, starts[k], w, g, from, to) }
         }
-        val peak = x.maxOf { abs(it) }; val top = tanh(t.drive)
-        for (i in x.indices) x[i] = tanh(t.drive * x[i] / peak) / top * .97
-        val size = x.indexOfLast { abs(it) > .006 } + 1
-        val tail = min(size, RATE * 15 / 100)
+        var peak = 0f
+        blocks(x.size) { from, to -> peak = maxOf(peak, peakOf(x, from, to)) }
+        val out = ShortArray(x.size); val top = tanh(t.drive)
+        blocks(x.size) { from, to -> squash(x, out, t.drive / peak, .97 * 32000 / top, from, to) }
+        var size = out.size
+        while (size > 0 && abs(out[size - 1].toInt()) < 190) size--
+        val tail = min(size, SOFT_RATE * 15 / 100)
+        for (n in 1..tail) out[size - n] = (out[size - n] * (n - 1) / tail).toShort()
         val hold = if (this == OVER) 450 else (t.decay * 700).toInt()
-        return Sound(ShortArray(size) { i -> (x[i] * min(1.0, (size - i).toDouble() / tail) * 32000).toInt().toShort() },
-            starts.last() * 1000 / RATE + hold)
+        return Sound(out.copyOf(size), starts.last() * 1000 / SOFT_RATE + hold, SOFT_RATE)
     }
 
     companion object {
         const val RATE = 48_000
+        /** 低沉的聲音沒有高頻，用低取樣率就夠，計算量只要三分之一 */
+        const val SOFT_RATE = 16_000
         const val LEAD_MS = 250
         private val cache = ConcurrentHashMap<Pair<Chime, Tone>, Sound>()
 
+        private val notes = ConcurrentHashMap<Pair<Tone, Int>, FloatArray>()
+
+        /** 切成小段呼叫，手機才會把裡面的迴圈編譯成快的版本 */
+        private inline fun blocks(n: Int, f: (Int, Int) -> Unit) { var i = 0; while (i < n) { f(i, min(n, i + 512)); i += 512 } }
+
+        private fun add(x: FloatArray, at: Int, w: FloatArray, g: Float, from: Int, to: Int) { for (i in from until to) x[at + i] += w[i] * g }
+        private fun peakOf(x: FloatArray, from: Int, to: Int): Float { var p = 0f; for (i in from until to) { val v = abs(x[i]); if (v > p) p = v }; return p }
+        private fun squash(x: FloatArray, out: ShortArray, a: Double, b: Double, from: Int, to: Int) { for (i in from until to) out[i] = (tanh(x[i] * a) * b).toInt().toShort() }
+        /** 衰減的正弦波。遞迴計算，比每點都算 sin、exp 快很多；st 存前兩點 */
+        private fun partial(w: FloatArray, st: DoubleArray, c: Double, r2: Double, h: Double, from: Int, to: Int) {
+            var y1 = st[0]; var y0 = st[1]
+            for (i in from until to) { w[i] += (y0 * h).toFloat(); val y = c * y0 - r2 * y1; y1 = y0; y0 = y }
+            st[0] = y1; st[1] = y0
+        }
+
+        /** 單一個音。同一個音會用在好幾種提示音，只算一次 */
+        private fun note(t: Tone, midi: Int): FloatArray = notes.getOrPut(t to midi) {
+            val len = (t.decay * 3.2 * SOFT_RATE).toInt(); val w = FloatArray(len)
+            val f = 440 * 2.0.pow((midi - t.down - 69) / 12.0)
+            // 高次諧波衰減較快，尾音變暖；最後一個是微微走音的合聲，聽起來比較厚
+            val parts = t.harm.mapIndexed { i, h -> Triple(f * (i + 1), h, t.decay / (1 + .55 * i)) } + Triple(f * 1.003, .25, t.decay)
+            for ((hz, h, tau) in parts) {
+                val r = exp(-1 / (tau * SOFT_RATE)); val a = 2 * PI * hz / SOFT_RATE
+                val st = doubleArrayOf(-sin(a) / r, 0.0)
+                blocks(len) { from, to -> partial(w, st, 2 * r * cos(a), r * r, h, from, to) }
+            }
+            val rise = (t.attack * SOFT_RATE).toInt(); val end = SOFT_RATE * 30 / 1000
+            for (i in 0 until rise) w[i] = (w[i] * (.5 - .5 * cos(PI * i / rise))).toFloat()      // 柔和起音，沒有敲擊感
+            for (n in 1..end) w[len - n] = w[len - n] * n / end
+            w
+        }
+
         /** 先在背景算好，第一次告警才不會慢 */
-        fun warm(tone: Tone) { values().forEach { it.sound(tone) }; cache.keys.removeAll { it.second != tone && !(tone == Tone.LOWEST && it.first == OVER) } }
+        fun warm(tone: Tone) {
+            values().forEach { it.sound(tone) }
+            notes.clear()
+            cache.keys.removeAll { it.second != tone && !(tone == Tone.LOWEST && it.first == OVER) }
+        }
 
         /** 依序接起來：前面先等 waitMs，再留一段靜音；下一個從前一個的尾音中接著響 */
         fun mix(list: List<Chime>, tone: Tone, waitMs: Int = 0): Sound {
             val parts = list.map { it.sound(tone) }
+            val rate = parts[0].rate
             val at = ArrayList<Int>(); var ms = waitMs + LEAD_MS
-            for (p in parts) { at.add(ms * (RATE / 1000)); ms += p.cueMs }
-            val sum = IntArray(parts.indices.maxOf { at[it] + parts[it].pcm.size })
+            for (p in parts) { at.add(ms * (rate / 1000)); ms += p.cueMs }
+            val out = ShortArray(parts.indices.maxOf { at[it] + parts[it].pcm.size })
             for ((k, p) in parts.withIndex()) {
-                val cue = if (k == parts.size - 1) p.pcm.size else p.cueMs * (RATE / 1000)
-                for (i in p.pcm.indices) {
-                    val keep = if (i < cue) 1.0 else 1 - (i - cue) / (.3 * RATE)        // 下一個響起時，前一個的尾音 0.3 秒內收掉
-                    if (keep <= 0) break
-                    sum[at[k] + i] += (p.pcm[i] * keep).toInt()
-                }
+                val next = if (k == parts.size - 1) p.pcm.size else min(p.pcm.size, p.cueMs * (rate / 1000))
+                // 還沒有別的聲音的部分直接複製；和前一個尾音重疊的部分才逐點相加
+                val busy = if (k == 0) 0 else min(next, rate * 3 / 10)
+                for (i in 0 until busy) out[at[k] + i] = (out[at[k] + i] + p.pcm[i]).coerceIn(-32000, 32000).toShort()
+                p.pcm.copyInto(out, at[k] + busy, busy, next)
+                // 下一個響起後，尾音 0.3 秒內收掉
+                val fade = rate * 3 / 10
+                for (i in next until min(p.pcm.size, next + fade)) out[at[k] + i] = (p.pcm[i] * (fade - (i - next)) / fade).toShort()
             }
-            val peak = sum.maxOf { abs(it) }
-            val g = if (peak > 32000) 32000.0 / peak else 1.0
-            return Sound(ShortArray(sum.size) { (sum[it] * g).toInt().toShort() }, ms)
+            return Sound(out, ms, rate)
         }
 
         fun of(a: Alert) = when (a) {

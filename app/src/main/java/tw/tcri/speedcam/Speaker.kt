@@ -160,7 +160,7 @@ class Speaker(private val ctx: Context) {
         holdMusic(s.cueMs + if (tone == Tone.BEEP) 500L else 900L)      // 音樂在尾音中就回來
         try {
             val t = AudioTrack.Builder().setAudioAttributes(attrs)
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(Chime.RATE)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(s.rate)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(s.pcm.size * 2).build()
             t.write(s.pcm, 0, s.pcm.size)

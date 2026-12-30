@@ -77,7 +77,7 @@ class ChimeTest {
     }
 
     @Test fun 越往下越低越慢() {
-        fun hz(t: Tone): Int { val p = Chime.APPROACH.sound(t).pcm; val a = Chime.RATE / 10; return (a until a + Chime.RATE / 5).count { p[it] < 0 && p[it + 1] >= 0 } * 5 }
+        fun hz(t: Tone): Int { val x = Chime.APPROACH.sound(t); val p = x.pcm; val a = x.rate / 10; return (a until a + x.rate / 5).count { p[it] < 0 && p[it + 1] >= 0 } * 5 }
         assertTrue("${hz(Tone.LOW)} ${hz(Tone.LOWER)} ${hz(Tone.LOWEST)}", hz(Tone.LOW) > hz(Tone.LOWER) && hz(Tone.LOWER) > hz(Tone.LOWEST) && hz(Tone.BEEP) > 1000)
         assertTrue(Chime.APPROACH.sound(Tone.LOW).ms < Chime.APPROACH.sound(Tone.LOWER).ms && Chime.APPROACH.sound(Tone.LOWER).ms < Chime.APPROACH.sound(Tone.LOWEST).ms)
         assertSame("最低的風格，超速改用 6-1", Chime.OVER.sound(Tone.LOW), Chime.OVER.sound(Tone.LOWEST))
@@ -89,7 +89,7 @@ class ChimeTest {
             val m = Chime.mix(listOf(Chime.PASSED, Chime.APPROACH), t, 500)
             assertEquals(500 + Chime.LEAD_MS + a.cueMs + b.cueMs, m.cueMs)
             assertTrue(m.pcm.all { abs(it.toInt()) <= 32_000 })
-            assertTrue((0 until 500 * 48).all { m.pcm[it].toInt() == 0 })
+            assertTrue((0 until 500 * m.rate / 1000).all { m.pcm[it].toInt() == 0 })
         }
     }
 }

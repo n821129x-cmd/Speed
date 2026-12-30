@@ -17,7 +17,7 @@ PY
 }
 tap(){ read a b c d <<< "$(box "$1")"; [ -z "$a" ] && return 1; adb shell input tap $(( (a+c)/2 )) $(( (b+d)/2 )); }
 tab(){ read a b c d <<< "$(box tabs)"; adb shell input tap $(( $1==0 ? (a*3+c)/4 : (a+c*3)/4 )) $(( (b+d)/2 )); sleep 1; }
-find_tap(){ for k in 1 2 3 4 5 6 7 8; do tap "$1" && return 0; adb shell input swipe 500 900 500 300 300; sleep 1; done; say "找不到 $1"; return 1; }
+find_tap(){ for k in 1 2 3 4 5 6 7 8 9 10; do tap "$1" && return 0; adb shell input swipe 500 900 500 300 300; sleep 1; done; say "找不到 $1"; return 1; }
 alerts(){ adb logcat -d -s SpeedCam:I | grep -o "ALERT.*"; }
 feed(){ # 每秒一點：$1 起點秒 $2 終點秒（0 = 到達測速點）
 python3 - $1 $2 <<'PY'
