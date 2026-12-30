@@ -97,7 +97,7 @@ adb shell settings put system user_rotation 0; adb shell cmd uimode night no; sl
 
 if [ "$NAV" = true ]; then
 say "走哪條：以 Google 地圖實際導航國1南向 → 台南"
-adb shell am start -n $P/.MainActivity >/dev/null; sleep 4
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; adb shell input keyevent HOME
 adb shell appops set $P SYSTEM_ALERT_WINDOW ignore
 adb shell cmd notification allow_listener $P/$P.NavListener
 adb shell cmd locale set-app-locales com.google.android.apps.maps --locales zh-TW
@@ -124,6 +124,8 @@ for p in L: fix(p); t+=1; time.sleep(max(0,t-time.time()))
 PY
 adb logcat -c; adb shell am start -a android.intent.action.VIEW -d "google.navigation:q=22.9971,120.2127" com.google.android.apps.maps >/dev/null 2>&1; sleep 10
 for k in 1 2 3 4 5; do tap "略過|我知道了|知道了|確定|開始|接受並繼續|不用了，謝謝|關閉" && sleep 4; done; sleep 6; shot 13-maps
+echo "導航中、App 還沒啟動：前景服務 $(fg)，紀錄 $(adb shell run-as $P cat files/nav_log.txt 2>/dev/null | wc -l) 行，出聲 $(alerts | wc -l) 次" | tee -a $LOG
+adb shell am start -n $P/.MainActivity --ez start true >/dev/null; sleep 4; shot 13-nav-start; adb shell input keyevent HOME
 for k in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 20; case $k in 3|6|9|12) adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; shot 14-nav-$k; adb shell input keyevent HOME;; esac; done
 adb shell dumpsys notification --noredact | grep -A60 "pkg=com.google.android.apps.maps" | grep -E "category|flags=|android\.(title|text|subText|bigText|template|largeIcon)|channel=" | cut -c1-200 | sed -n 1,24p | tee -a $LOG
 adb shell run-as $P cat files/nav_log.txt 2>/dev/null | tee -a $LOG

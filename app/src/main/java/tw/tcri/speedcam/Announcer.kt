@@ -106,6 +106,9 @@ object Prefs {
     /** 提示音大小：小、中、大 */
     fun volume(c: Context) = sp(c).getInt("volume", 2).coerceIn(0, 2)
     fun setVolume(c: Context, v: Int) = put(c, "volume", v)
+    /** 提示音風格，預設 6-2 */
+    fun tone(c: Context) = Tone.values()[sp(c).getInt("tone", Tone.LOWER.ordinal).coerceIn(0, Tone.values().size - 1)]
+    fun setTone(c: Context, v: Int) = put(c, "tone", v)
     fun gain(c: Context) = floatArrayOf(0.15f, 0.4f, 1f)[volume(c)]
     /** 第一段：提前幾公尺提醒，0 = 依車速 */
     val FAR = listOf(500, 800, 1000, 0)

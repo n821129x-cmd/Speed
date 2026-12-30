@@ -1,5 +1,6 @@
 package tw.tcri.speedcam
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -60,21 +61,31 @@ class SpeedService : Service(), LocationListener {
         fun askToOpen(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CH_ASK, "車機連線提示", NotificationManager.IMPORTANCE_DEFAULT))
-            val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.START, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-            nm.notify(2, Notification.Builder(ctx, CH_ASK).setSmallIcon(R.drawable.ic_camera).setAutoCancel(true)
-                .setContentTitle("車機已連線，點這裡啟動測速提醒")
-                .setContentText("把定位改為「一律允許」，下次就會自動啟動").setContentIntent(open).build())
+            notice(ctx, CH_ASK, "車機已連線，點這裡啟動測速提醒", "把定位改為「一律允許」，下次就會自動啟動")
         }
 
-        private const val PAUSED_IDLE_MS = 10 * 60_000L
+        /** 點一下就開啟 App 並開始提醒的通知 */
+        private fun notice(ctx: Context, channel: String, title: String, text: String) {
+            val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.START, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+            ctx.getSystemService(NotificationManager::class.java).notify(2, Notification.Builder(ctx, channel).setSmallIcon(R.drawable.ic_camera).setAutoCancel(true)
+                .setContentTitle(title).setContentText(text).setContentIntent(open).build())
+        }
     }
 
-    private var movedAt = 0L
+    /** 停著沒動太久就自動結束，免得忘了關、GPS 一直開 */
+    private val idle = IdleWatch()
+    private var endNote = "已停止"
+    private val am: AlarmManager by lazy { getSystemService(AlarmManager::class.java) }
+    /** 手機睡著時每秒的檢查會停，另外每 5 分鐘叫醒看一次 */
+    private val wake: AlarmManager.OnAlarmListener = AlarmManager.OnAlarmListener { if (!endIfIdle()) wakeLater() }
+    private fun wakeLater() {
+        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 5 * 60_000L, "idle", wake, handler)
+    }
 
     private fun onPausedChanged() {
         engine.reset()
-        movedAt = android.os.SystemClock.elapsedRealtime()
+        idle.reset(android.os.SystemClock.elapsedRealtime())
         DriveBus.state = DriveState(speed = DriveBus.state.speed)
         publish()
     }
@@ -108,7 +119,8 @@ class SpeedService : Service(), LocationListener {
             NotificationChannel(CH_ID, "測速偵測", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
         )
         instance = this
-        movedAt = android.os.SystemClock.elapsedRealtime()
+        getSystemService(NotificationManager::class.java).cancel(2)      // 已經啟動，收掉「點這裡啟動」
+        idle.reset(android.os.SystemClock.elapsedRealtime())
         CarLink.watch(this)
         CameraRepo.load(this)
         CameraRepo.autoUpdate(this)
@@ -139,11 +151,13 @@ class SpeedService : Service(), LocationListener {
         publish()
         handler.removeCallbacks(watchdog)
         handler.postDelayed(watchdog, 1000)
+        wakeLater()
         return START_STICKY
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        am.cancel(wake)
         instance = null
         fromCar = false
         DriveBus.paused = false
@@ -153,7 +167,7 @@ class SpeedService : Service(), LocationListener {
         DriveBus.hasFix = false
         DriveBus.state = DriveState()
         DriveBus.road = null
-        DriveBus.status = "已停止"
+        DriveBus.status = endNote
         DriveBus.notifyChanged()
         CarSession.publish(this)
         super.onDestroy()
@@ -168,13 +182,20 @@ class SpeedService : Service(), LocationListener {
                 DriveBus.status = "GPS 訊號中斷（隧道或高架下）"
                 publish()
             }
-            // 暫停中、沒連車機又停著不動：自動結束，避免一直耗電
-            if (DriveBus.paused && !CarLink.connected && android.os.SystemClock.elapsedRealtime() - movedAt > PAUSED_IDLE_MS) {
-                stopSelf()
-                return
-            }
-            handler.postDelayed(this, 1000)
+            if (!endIfIdle()) handler.postDelayed(this, 1000)
         }
+    }
+
+    /** 沒接車機又停著不動：自動結束。提醒開著時留一則不出聲的通知，點一下就能再開始 */
+    private fun endIfIdle(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (CarLink.connected) { idle.reset(now); return false }
+        if (!idle.expired(now, DriveBus.paused)) return false
+        android.util.Log.i("SpeedCam", "停著太久，自動結束")
+        endNote = "停著太久，已自動結束"
+        if (!DriveBus.paused) notice(this, CH_ID, "停著太久，測速提醒已自動結束", "要再開始，點這裡")
+        stopSelf()
+        return true
     }
 
     // ---------- 定位 ----------
@@ -193,7 +214,7 @@ class SpeedService : Service(), LocationListener {
         prev = loc
         lastFixAt = android.os.SystemClock.elapsedRealtime()
 
-        if (kmh >= 5) movedAt = lastFixAt
+        idle.fix(lastFixAt, loc.latitude, loc.longitude, kmh)
         Weather.tick(this, loc.latitude, loc.longitude)
         if (DriveBus.paused) {
             DriveBus.state = DriveState(speed = kmh.roundToInt())

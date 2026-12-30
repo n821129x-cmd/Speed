@@ -7,6 +7,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.VolumeShaper
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -40,6 +41,7 @@ class Speaker(private val ctx: Context) {
         .build()
 
     fun init(onReady: (() -> Unit)? = null) {
+        warm()
         if (isInstalled(GOOGLE_TTS)) {
             tts = TextToSpeech(ctx, { st ->
                 if (st == TextToSpeech.SUCCESS && configure()) {
@@ -137,36 +139,47 @@ class Speaker(private val ctx: Context) {
 
     // ---------- 提示音 ----------
 
-    private var track: AudioTrack? = null
+    /** 還在響的聲音，最後一個是最新的 */
+    private val live = ArrayList<AudioTrack>()
+    /** 語音或下一個提示音可以接著開始的時間；低沉的提示音這時還有尾音 */
     private var chimeEnds = 0L
+
+    /** 換提示音風格後先在背景算好 */
+    fun warm() { val t = Prefs.tone(ctx); kotlin.concurrent.thread(priority = Thread.MIN_PRIORITY) { Chime.warm(t) } }
 
     /** 依序播放提示音，和語音走同一個導航聲道。前一個還沒響完就排在後面；超速警告直接插隊 */
     fun chime(list: List<Chime>) {
         if (list.isEmpty()) return
         val now = android.os.SystemClock.elapsedRealtime()
-        val wait = if (Chime.OVER in list) 0L else maxOf(0L, chimeEnds - now)
-        if (wait == 0L) dropTrack()
-        val gain = Prefs.gain(ctx)
-        val parts = listOf(ShortArray((wait * Chime.RATE / 1000).toInt())) + list.map { it.pcm(gain) }
-        val pcm = ShortArray(parts.sumOf { it.size })
-        var i = 0
-        for (p in parts) { p.copyInto(pcm, i); i += p.size }
-        val ms = pcm.size * 1000L / Chime.RATE
-        holdMusic(ms + 500)
+        val urgent = Chime.OVER in list
+        val wait = if (urgent) 0L else maxOf(0L, chimeEnds - now)
+        if (urgent) live.forEach { fade(it, 0f, 60) }
+        else live.lastOrNull()?.let { old -> main.postDelayed({ fade(old, 0f, 300) }, wait) }
+        val tone = Prefs.tone(ctx)
+        val s = Chime.mix(list, tone, wait.toInt())
+        holdMusic(s.cueMs + if (tone == Tone.BEEP) 500L else 900L)      // 音樂在尾音中就回來
         try {
             val t = AudioTrack.Builder().setAudioAttributes(attrs)
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(Chime.RATE)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
-            t.write(pcm, 0, pcm.size)
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(s.pcm.size * 2).build()
+            t.write(s.pcm, 0, s.pcm.size)
+            t.setVolume(Prefs.gain(ctx))
             t.play()
-            track = t
-            main.postDelayed({ if (track === t) track = null; runCatching { t.release() } }, ms + 1000)
-            chimeEnds = now + ms
+            live.add(t)
+            main.postDelayed({ live.remove(t); runCatching { t.release() } }, s.ms + 1000L)
+            chimeEnds = now + s.cueMs
         } catch (e: Exception) { android.util.Log.w("SpeedCam", "提示音播放失敗", e) }
     }
 
-    private fun dropTrack() { track?.let { runCatching { it.pause(); it.flush() } }; track = null }
+    /** 平順地降低音量，不會有爆音 */
+    private fun fade(t: AudioTrack, to: Float, ms: Long) {
+        runCatching {
+            t.createVolumeShaper(VolumeShaper.Configuration.Builder().setDuration(ms)
+                .setInterpolatorType(VolumeShaper.Configuration.INTERPOLATOR_TYPE_LINEAR)
+                .setCurve(floatArrayOf(0f, 1f), floatArrayOf(1f, to)).build()).apply(VolumeShaper.Operation.PLAY)
+        }
+    }
 
     private fun finished() = main.post {
         pending = maxOf(0, pending - 1)
@@ -177,9 +190,10 @@ class Speaker(private val ctx: Context) {
     /** urgent = true 會插隊蓋掉正在播的內容（超速警告用） */
     fun say(text: String, urgent: Boolean = false) {
         if (!ready) return
-        // 等提示音響完再開口，兩個聲音才不會疊在一起
+        // 等提示音的音都出來了再開口，尾音同時收小，聽得清楚又不必等它整個響完
         val wait = maxOf(0L, chimeEnds - android.os.SystemClock.elapsedRealtime())
         holdMusic(wait + 1500)
+        live.lastOrNull()?.let { t -> main.postDelayed({ fade(t, .25f, 350) }, wait) }
         var mode = if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         if (wait > 0) {
             pending++
@@ -192,7 +206,7 @@ class Speaker(private val ctx: Context) {
     }
 
     fun shutdown() {
-        dropTrack()
+        live.forEach { runCatching { it.release() } }; live.clear()
         tts?.stop(); tts?.shutdown(); tts = null; ready = false
     }
 

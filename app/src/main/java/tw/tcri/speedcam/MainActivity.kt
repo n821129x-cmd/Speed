@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var demoUntil = 0L
     private var ringingFor: String? = null
+    private var shown: List<Any?>? = null
 
     private val redraw: () -> Unit = { render() }
 
@@ -64,7 +65,10 @@ class MainActivity : AppCompatActivity() {
         v<TabsView>(R.id.segForkFar).setup(Prefs.FORK_FAR.map { "$it" }, Prefs.FORK_FAR.indexOf(Prefs.forkFar(this))) { Prefs.setForkFar(this, Prefs.FORK_FAR[it]) }
         v<TabsView>(R.id.segForkNear).setup(Prefs.FORK_NEAR.map { "$it" }, Prefs.FORK_NEAR.indexOf(Prefs.forkNear(this))) { Prefs.setForkNear(this, Prefs.FORK_NEAR[it]) }
         bindSwitch(R.id.rowWeather, R.id.swWeather, Prefs.weather(this)) { Prefs.setWeather(this, it); CarSession.publish(this) }
-        v<TabsView>(R.id.segSound).setup(listOf("語音", "嗶聲", "靜音"), Prefs.sound(this)) { Prefs.setSound(this, it); showNotes(); CarSession.publish(this) }
+        v<TabsView>(R.id.segSound).setup(listOf("語音", "提示音", "靜音"), Prefs.sound(this)) { Prefs.setSound(this, it); showNotes(); CarSession.publish(this) }
+        v<TabsView>(R.id.segTone).setup(Tone.values().map { it.label }, Prefs.tone(this).ordinal) {
+            Prefs.setTone(this, it); Announcer.get(this).speaker.run { warm(); chime(listOf(Chime.APPROACH)) }      // 選了就試聽
+        }
         v<TabsView>(R.id.segVolume).setup(listOf("小", "中", "大"), Prefs.volume(this)) {
             Prefs.setVolume(this, it); Announcer.get(this).speaker.chime(listOf(Chime.APPROACH))      // 選了就試聽
         }
@@ -250,17 +254,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun show(s: DriveState, nav: NavStep?, fix: Boolean, running: Boolean, status: String, road: RoadPic? = null) {
-        v<GaugeView>(R.id.gauge).set(s.speed, s.limit, s.over, fix)
         v<SlideView>(R.id.slide).set(running)
         // 跟車機上的按鈕同步
         v<TabsView>(R.id.segLevel).select(Prefs.level(this).ordinal, notify = false)
         v<TabsView>(R.id.segSound).select(Prefs.sound(this), notify = false)
+        v<TextView>(R.id.tvStatus).apply { if (text.toString() != status) text = status }
+        // 其餘內容沒變就不重畫，停車或定速時省電
+        val key = listOf(s, nav, NavBus.icon, fix, running, DriveBus.paused, road?.key, road?.left, Prefs.level(this), CarLink.connected, System.currentTimeMillis() < demoUntil)
+        if (key == shown) return
+        shown = key
+        v<GaugeView>(R.id.gauge).set(s.speed, s.limit, s.over, fix)
         v<TextView>(R.id.tvLevel).apply {
             visibility = if (running && s.on != null && Prefs.level(this@MainActivity) == AlertEngine.Level.AUTO) View.VISIBLE else View.GONE
             text = "自動判斷：${s.on?.label}"
         }
-        v<TextView>(R.id.tvStatus).text = status
-        if (running) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // 有接車機時看車機就好，手機螢幕照系統設定關閉
+        if (running && !CarLink.connected) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         // 前方道路圖：直式時暫時取代儀表，時速移到圖的上方
@@ -459,7 +468,7 @@ class MainActivity : AppCompatActivity() {
     private fun showLog() {
         val log = NavLog.read(this)
         AlertDialog.Builder(this).setTitle("導航通知紀錄")
-            .setMessage(log.ifEmpty { "還沒有紀錄。允許通知存取後，用 Google 地圖導航一次就會出現。" }.takeLast(6000))
+            .setMessage(log.ifEmpty { "還沒有紀錄。允許通知存取、開始提醒後，用 Google 地圖導航一次就會出現。" }.takeLast(6000))
             .setPositiveButton("關閉", null)
             .setNegativeButton("清除") { _, _ -> NavLog.clear(this) }
             .setNeutralButton("分享") { _, _ ->

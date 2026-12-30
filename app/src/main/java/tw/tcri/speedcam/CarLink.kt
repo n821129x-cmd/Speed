@@ -31,6 +31,7 @@ object CarLink {
     private fun set(app: Context, on: Boolean) {
         if (on == connected) return
         connected = on
+        DriveBus.notifyChanged()        // 手機螢幕要不要常亮跟著改
         handler.removeCallbacksAndMessages(null)
         android.util.Log.i("SpeedCam", if (on) "車機已連線" else "車機已中斷")
         if (on) CarSession.autoStart(app)

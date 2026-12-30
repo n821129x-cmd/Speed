@@ -72,7 +72,9 @@ class GaugeView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
     private val num = paint(c(R.color.text)).apply { typeface = BLACK }
     private val unit = paint(c(R.color.muted)).apply { typeface = BOLD }
 
+    /** 內容沒變就不動，停車時才不會每秒重畫 */
     fun set(speed: Int, limit: Int?, over: Boolean, valid: Boolean) {
+        if (contentDescription != null && target == speed && this.limit == limit && this.over == over && this.valid == valid) return
         this.limit = limit; this.over = over; this.valid = valid; target = speed
         contentDescription = if (valid) "時速 $speed 公里" else "尚無時速"
         anim?.cancel()
@@ -211,7 +213,7 @@ class SlideView(ctx: Context, a: AttributeSet? = null) : UiView(ctx, a) {
     private fun describe() { contentDescription = if (on) "偵測中，點兩下停止" else "開始偵測，點兩下啟動" }
 
     fun set(running: Boolean) {
-        if (grab >= 0 || (on == running && anim?.isRunning == true)) return
+        if (grab >= 0 || (on == running && (anim?.isRunning == true || pos == (if (on) 1f else 0f)))) return
         on = running; describe(); settle()
     }
 
@@ -343,6 +345,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
     private val hh = 60 * dp
 
     private var nav: NavStep? = null
+    private var pic: Bitmap? = null
 
     private var menu = false
     var touchX = 0f
@@ -365,8 +368,9 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
     companion object { const val NONE = 0; const val OPEN = 1; const val CLOSE = 2 }
 
     fun set(state: DriveState, hasFix: Boolean, step: NavStep?) {
-        s = state; fix = hasFix; flash = !flash
-        nav = step?.takeIf { Card.road(state) == null && Card.navFirst(state, it) }
+        val n = step?.takeIf { Card.road(state) == null && Card.navFirst(state, it) }
+        if (state == s && hasFix == fix && n == nav && NavBus.icon === pic && !state.over) return      // 沒變就不重畫；超速要閃，照樣更新
+        s = state; fix = hasFix; nav = n; pic = NavBus.icon; flash = !flash
         requestLayout(); invalidate()
     }
 

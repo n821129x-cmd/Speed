@@ -18,6 +18,7 @@ import java.util.Locale
 /**
  * 「走哪條」：讀取 Google Maps 的導航通知，把下一步講清楚。
  * 只處理 Google Maps；其他 App 的通知直接略過，不讀取內容。
+ * 還沒開始提醒時，只記下文字（用來判斷在高架還是平面），不畫圖、不出聲、不寫紀錄，省電。
  */
 class NavListener : NotificationListenerService() {
 
@@ -32,17 +33,18 @@ class NavListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != MAPS) return
         val n = sbn.notification ?: return
+        val live = DriveBus.running
         val x = n.extras
         if (n.flags and Notification.FLAG_ONGOING_EVENT == 0 || (n.category != null && n.category != Notification.CATEGORY_NAVIGATION)) {
             // 不是導航指示；留下紀錄，方便日後 Google 改格式時查原因
-            NavLog.add(this, "（略過）" + x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT)?.toString(), "類別=${n.category}")
+            if (live) NavLog.add(this, "（略過）" + x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT)?.toString(), "類別=${n.category}")
             return
         }
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString()
-        NavLog.add(this, title, text, x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
+        if (live) NavLog.add(this, title, text, x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
         val step = NavParser.parse(title, text, NavBus.wasUp) ?: return
-        val icon = try { n.getLargeIcon()?.loadDrawable(this)?.let { d ->
+        val icon = if (!live) null else try { n.getLargeIcon()?.loadDrawable(this)?.let { d ->
             Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, 160, 160); d.draw(Canvas(it)) }
         } } catch (e: Exception) { null }
         activeKey = sbn.key
@@ -68,8 +70,11 @@ class NavListener : NotificationListenerService() {
 
 /** 目前的導航下一步。只在主執行緒使用。 */
 object NavBus {
-    var step: NavStep? = null; private set
-    var icon: Bitmap? = null; private set
+    private var last: NavStep? = null
+    private var pic: Bitmap? = null
+    /** 還沒開始提醒時一律當作沒有導航；一啟動就接上最近的一步 */
+    val step get() = if (DriveBus.running) last else null
+    val icon get() = if (DriveBus.running) pic else null
     private val voice = NavAnnouncer()
     private val road = NavRoad()
     private var at = 0L
@@ -82,9 +87,10 @@ object NavBus {
     @Volatile var wasUp = false; private set
 
     fun set(ctx: Context, s: NavStep?, i: Bitmap?) {
-        step = s; icon = i; at = android.os.SystemClock.elapsedRealtime()
+        last = s; pic = i; at = android.os.SystemClock.elapsedRealtime()
         road.next(s)
         if (s == null || s.action == NavStep.Action.TURN) wasUp = false else if (road.up) wasUp = true
+        if (!DriveBus.running) return
         if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused && DriveBus.road?.match?.result != NavMatch.Result.DIFFERENT) Announcer.get(ctx).nav(it) }
         DriveBus.notifyChanged()
         CarSession.publish(ctx)

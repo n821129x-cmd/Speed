@@ -22,7 +22,7 @@ for g in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb 
 adb shell settings put secure location_mode 3
 adb shell cmd notification allow_listener $P/$P.NavListener
 adb shell cmd locale set-app-locales $G --locales zh-TW
-adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 3
+adb shell am start -W -n $P/.MainActivity --ez start true >/dev/null; sleep 3      # 開始提醒後才會記錄
 python3 - $N <<'PY' & F=$!
 import subprocess,sys,time
 L=[l.split() for l in open('/tmp/track.txt')]
