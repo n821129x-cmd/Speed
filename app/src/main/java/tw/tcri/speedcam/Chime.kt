@@ -10,17 +10,19 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tanh
 
-/** 提示音風格。鋼琴是真的琴音（見 assets/piano）；三種「廣播」是合成的，越往下越低、越慢；最後一個是嗶聲 */
+/** 提示音風格。鋼琴是真的琴音（見 assets/piano），1 到 3 越來越低；「廣播」是合成的；最後一個是嗶聲 */
 enum class Tone(
     val label: String,
     /** 降幾個半音、起音秒、衰減秒、節奏倍率、各諧波、壓縮 */
     val down: Int, val attack: Double, val decay: Double, val pace: Double, val harm: DoubleArray, val drive: Double
 ) {
-    PIANO("鋼琴", 0, 0.0, 0.0, 1.0, doubleArrayOf(), 1.6),
-    LOW("6-1", 7, .030, .75, 1.45, doubleArrayOf(1.0, .42, .14, .05), 2.2),
-    LOWER("6-2", 12, .045, .95, 1.80, doubleArrayOf(1.0, .45, .18, .07), 2.3),
-    LOWEST("6-3", 17, .070, 1.20, 2.20, doubleArrayOf(1.0, .52, .24, .10), 2.5),
-    BEEP("嗶聲", 0, 0.0, 0.0, 1.0, doubleArrayOf(), 1.0)
+    PIANO1("鋼琴1", 7, 0.0, 0.0, 1.0, doubleArrayOf(), 1.5),
+    PIANO2("鋼琴2", 12, 0.0, 0.0, 1.1, doubleArrayOf(), 1.5),
+    PIANO3("鋼琴3", 17, 0.0, 0.0, 1.2, doubleArrayOf(), 1.5),
+    SOFT("廣播", 12, .045, .95, 1.80, doubleArrayOf(1.0, .45, .18, .07), 2.3),
+    BEEP("嗶聲", 0, 0.0, 0.0, 1.0, doubleArrayOf(), 1.0);
+
+    val piano get() = this <= PIANO3
 }
 
 /** 算好的聲音。cueMs = 語音或下一個聲音從哪裡接著講，其餘是尾音 */
@@ -55,7 +57,8 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
     /** 音量用滿的波形；大小由播放端調整 */
     fun sound(tone: Tone): Sound {
         // 最低的容易被路噪蓋過，超速要聽得到；琴音檔還沒載入時先用合成的
-        val t = if ((this == OVER && tone == Tone.LOWEST) || (tone == Tone.PIANO && piano.isEmpty())) Tone.LOW else tone
+        val want = if (this == OVER && tone == Tone.PIANO3) Tone.PIANO1 else tone
+        val t = if (want.piano && !bell.all { piano.containsKey(it.midi - want.down) }) Tone.SOFT else want
         return cache.getOrPut(this to t) { if (t == Tone.BEEP) beep() else bell(t) }
     }
 
@@ -77,13 +80,17 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
     }
 
     private fun bell(t: Tone): Sound {
-        val rate = if (t == Tone.PIANO) PIANO_RATE else SOFT_RATE
+        val rate = SOFT_RATE
         val pace = if (this == NEAR) 1.0 else t.pace                  // 第二段固定相隔 0.35 秒
         val starts = bell.map { (it.at * pace * rate / 1000).toInt() }
         val waves = bell.map { note(t, it.midi) }
         val x = FloatArray(bell.indices.maxOf { starts[it] + waves[it].size })
         for ((k, b) in bell.withIndex()) {
-            val w = waves[k]; val g = b.gain.toFloat()
+            var w = waves[k]; val g = b.gain.toFloat()
+            if (this == NEAR && k < bell.size - 1) {                  // 兩聲要分得開：第二聲響起前，第一聲像放開琴鍵一樣收掉
+                val end = starts[k + 1] - starts[k]; val fade = rate * 12 / 100
+                w = w.copyOf(min(end, w.size)); for (n in 1..min(fade, w.size)) w[w.size - n] = w[w.size - n] * (n - 1) / fade
+            }
             blocks(w.size) { from, to -> add(x, starts[k], w, g, from, to) }
         }
         var peak = 0f
@@ -94,7 +101,7 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
         while (size > 0 && abs(out[size - 1].toInt()) < 190) size--
         val tail = min(size, rate * 15 / 100)
         for (n in 1..tail) out[size - n] = (out[size - n] * (n - 1) / tail).toShort()
-        val hold = if (this == NEAR) 300 else if (this == OVER) 450 else if (t == Tone.PIANO) 600 else (t.decay * 700).toInt()
+        val hold = if (this == NEAR) 300 else if (this == OVER) 450 else if (t.piano) 600 else (t.decay * 700).toInt()
         return Sound(out.copyOf(size), starts.last() * 1000 / rate + hold, rate)
     }
 
@@ -107,14 +114,13 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
 
         private val notes = ConcurrentHashMap<Pair<Tone, Int>, FloatArray>()
 
-        private const val PIANO_RATE = 24_000
         private val PIANO_NOTES = listOf(67, 69, 72, 76, 79, 84)
-        @Volatile private var piano: Map<Int, ShortArray> = emptyMap()
-        /** 載入琴音檔（24 kHz、16 位元）；read 傳入 MIDI 音高，回傳檔案內容 */
-        fun loadPiano(read: (Int) -> ByteArray) {
-            if (piano.isNotEmpty()) return
-            piano = PIANO_NOTES.associateWith { m ->
-                val b = java.nio.ByteBuffer.wrap(read(m)).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        private val piano = ConcurrentHashMap<Int, ShortArray>()
+        /** 載入這個風格要用的琴音檔（16 kHz、16 位元）；read 傳入 MIDI 音高，回傳檔案內容 */
+        fun loadPiano(tone: Tone, read: (Int) -> ByteArray) {
+            if (!tone.piano) return
+            for (t in if (tone == Tone.PIANO3) listOf(tone, Tone.PIANO1) else listOf(tone)) for (m in PIANO_NOTES) piano.getOrPut(m - t.down) {
+                val b = java.nio.ByteBuffer.wrap(read(m - t.down)).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                 ShortArray(b.remaining()).also { b.get(it) }
             }
         }
@@ -134,7 +140,7 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
 
         /** 單一個音。同一個音會用在好幾種提示音，只算一次 */
         private fun note(t: Tone, midi: Int): FloatArray = notes.getOrPut(t to midi) {
-            if (t == Tone.PIANO) { val p = piano.getValue(midi); return@getOrPut FloatArray(p.size) { p[it] / 32768f } }
+            if (t.piano) { val p = piano.getValue(midi - t.down); return@getOrPut FloatArray(p.size) { p[it] / 32768f } }
             val len = (t.decay * 3.2 * SOFT_RATE).toInt(); val w = FloatArray(len)
             val f = 440 * 2.0.pow((midi - t.down - 69) / 12.0)
             // 高次諧波衰減較快，尾音變暖；最後一個是微微走音的合聲，聽起來比較厚
@@ -154,7 +160,7 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
         fun warm(tone: Tone) {
             values().forEach { it.sound(tone) }
             notes.clear()
-            cache.keys.removeAll { it.second != tone && !(tone == Tone.LOWEST && it.first == OVER) }
+            cache.keys.removeAll { it.second != tone && !(tone == Tone.PIANO3 && it.first == OVER) }
         }
 
         /** 依序接起來：前面先等 waitMs，再留一段靜音；下一個從前一個的尾音中接著響 */

@@ -19,7 +19,7 @@ Android App，也能顯示在 Android Auto 的音樂小卡片。
 | 高架／平面 | 自動以時速為主：附近有國道、快速道路或高架，開到 65 以上持續 4 秒就當作在上面；Google 導航寫明、走過匝道、位置明顯時優先。也可手動選高架、平面，或「全部」都提醒 |
 | 通過提示 | 通過固定測速點時出聲並顯示「已通過」 |
 | 走哪條 | 讀取 Google 地圖導航通知，放大顯示交流道與岔路；方向不明時不猜。車機卡片在 2 公里內才出現 |
-| 提醒方式 | 距離 300／500／800／1000 公尺或依車速；語音、提示音、靜音；提示音可選鋼琴、三種低沉的廣播音或嗶聲。手機畫面與車機卡片同樣用色塊加大字 |
+| 提醒方式 | 距離 300／500／800／1000 公尺或依車速；語音、提示音、靜音；提示音可選三種高低的鋼琴、廣播音或嗶聲。手機畫面與車機卡片同樣用色塊加大字 |
 | 聲音 | 告警時音樂自動暫停，講完自動恢復；第二段提醒期間會暫停到通過 |
 | 車機按鈕 | START 開始提醒；STOP 停止提醒，時速照樣顯示 |
 | 省電 | 沒接車機、停著 15 分鐘自動結束並留通知（收不到 GPS 時 45 分鐘）；接車機時手機螢幕可自動關閉；畫面沒變不重畫；沒啟動時不處理導航通知 |
@@ -33,7 +33,7 @@ Android App，也能顯示在 Android Auto 的音樂小卡片。
 | 避車彎 | 高速公路局 https://data.gov.tw/dataset/95068 （手動下載後放到 `data/raw/freeway_bays.csv`，存成 UTF-8） |
 | 省道里程 | 公路局 https://data.gov.tw/dataset/7040 |
 | 國道線形、速限 | OpenStreetMap（ODbL） |
-| 鋼琴音色 | Salamander Grand Piano V3，Alexander Holm，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)，已裁短並變調 |
+| 鋼琴音色 | Salamander Grand Piano V3，Alexander Holm，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)，已裁短、變調、濾掉高頻 |
 
 更新資料：每週一 03:17（台灣時間）自動抓警政署最新資料，App 每天自動檢查並下載。要立刻更新，到 Actions →「更新測速點資料」→ Run workflow。避車彎清單需手動更換檔案。
 

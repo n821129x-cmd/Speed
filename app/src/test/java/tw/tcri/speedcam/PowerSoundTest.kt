@@ -67,7 +67,7 @@ class IdleWatchTest {
 }
 
 class ChimeTest {
-    private companion object { init { Chime.loadPiano { java.io.File("src/main/assets/piano/$it.raw").readBytes() } } }
+    private companion object { init { Tone.values().forEach { t -> Chime.loadPiano(t) { java.io.File("src/main/assets/piano/$it.raw").readBytes() } } } }
 
     /** 開頭以外，音量突然變大的時間點（毫秒） */
     private fun hits(s: Sound): List<Int> {
@@ -77,7 +77,7 @@ class ChimeTest {
     }
 
     @Test fun 第一次一聲靠近兩聲相隔035秒() {
-        for (t in listOf(Tone.PIANO, Tone.BEEP)) {
+        for (t in Tone.values().filter { it.piano || it == Tone.BEEP }) {
             assertEquals("$t", 1, hits(Chime.APPROACH.sound(t)).size)
             val h = hits(Chime.NEAR.sound(t)); assertEquals("$t $h", 2, h.size); assertEquals(350.0, (h[1] - h[0]).toDouble(), 20.0)
         }
@@ -93,11 +93,23 @@ class ChimeTest {
         }
     }
 
-    @Test fun 越往下越低越慢() {
-        fun hz(t: Tone): Int { val x = Chime.APPROACH.sound(t); val p = x.pcm; val a = x.rate / 20; return (a until a + x.rate / 8).count { p[it] < 0 && p[it + 1] >= 0 } * 8 }
-        assertTrue("${hz(Tone.LOW)} ${hz(Tone.LOWER)} ${hz(Tone.LOWEST)}", hz(Tone.LOW) > hz(Tone.LOWER) && hz(Tone.LOWER) > hz(Tone.LOWEST) && hz(Tone.BEEP) > 1000)
-        assertTrue(Chime.APPROACH.sound(Tone.LOW).ms < Chime.APPROACH.sound(Tone.LOWER).ms && Chime.APPROACH.sound(Tone.LOWER).ms < Chime.APPROACH.sound(Tone.LOWEST).ms)
-        assertSame("最低的風格，超速改用 6-1", Chime.OVER.sound(Tone.LOW), Chime.OVER.sound(Tone.LOWEST))
+    /** 1 kHz 以上佔多少（分貝）；越小越不刺耳 */
+    private fun bright(s: Sound): Double {
+        val n = minOf(s.rate / 2, s.pcm.size)
+        fun power(hz: Double): Double {
+            val w = 2 * Math.PI * hz / s.rate; var a = 0.0; var b = 0.0
+            for (i in 0 until n) { val v = s.pcm[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)); a += v * Math.cos(w * i); b += v * Math.sin(w * i) }
+            return a * a + b * b
+        }
+        return 10 * Math.log10((250..1900).sumOf { power(it * 4.0) } / (20..1900).sumOf { power(it * 4.0) })
+    }
+
+    @Test fun 鋼琴不刺耳而且越來越低() {
+        val p = Tone.values().filter { it.piano }
+        println("1 kHz 以上 " + p.map { "%.0f".format(bright(Chime.APPROACH.sound(it))) } + " 分貝")
+        for (t in p) assertTrue("$t", bright(Chime.APPROACH.sound(t)) < -18)
+        assertTrue(p.zipWithNext().all { (a, b) -> a.down < b.down })
+        assertSame("最低的風格，超速改用高一點的", Chime.OVER.sound(Tone.PIANO1), Chime.OVER.sound(Tone.PIANO3))
     }
 
     @Test fun 接起來不破音且從尾音中接著響() {

@@ -108,8 +108,8 @@ object Prefs {
     /** 提示音大小：小、中、大 */
     fun volume(c: Context) = sp(c).getInt("volume", 2).coerceIn(0, 2)
     fun setVolume(c: Context, v: Int) = put(c, "volume", v)
-    /** 提示音風格，預設鋼琴。存名稱，日後增減選項才不會錯位 */
-    fun tone(c: Context) = Tone.values().firstOrNull { it.name == sp(c).getString("toneName", null) } ?: Tone.PIANO
+    /** 提示音風格，預設中間那種鋼琴。存名稱，日後增減選項才不會錯位 */
+    fun tone(c: Context) = Tone.values().firstOrNull { it.name == sp(c).getString("toneName", null) } ?: Tone.PIANO2
     fun setTone(c: Context, v: Int) = sp(c).edit().putString("toneName", Tone.values()[v].name).apply()
     fun gain(c: Context) = floatArrayOf(0.15f, 0.4f, 1f)[volume(c)]
     /** 第一段：提前幾公尺提醒，0 = 依車速 */

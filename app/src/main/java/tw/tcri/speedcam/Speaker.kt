@@ -150,7 +150,7 @@ class Speaker(private val ctx: Context) {
     fun warm() {
         val t = Prefs.tone(ctx)
         kotlin.concurrent.thread(priority = Thread.MIN_PRIORITY) {
-            if (t == Tone.PIANO) try { Chime.loadPiano { m -> ctx.assets.open("piano/$m.raw").use { it.readBytes() } } }
+            try { Chime.loadPiano(t) { m -> ctx.assets.open("piano/$m.raw").use { it.readBytes() } } }
             catch (e: Exception) { android.util.Log.w("SpeedCam", "琴音載入失敗，改用合成音", e) }
             Chime.warm(t)
         }
