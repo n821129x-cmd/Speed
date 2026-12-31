@@ -142,6 +142,13 @@ class AlertEngineTest {
             assertEquals(near.toDouble(), (a[1] as Alert.Near).meters.toDouble(), 20.0)
         }
         assertEquals(1, run(500, null, 700.0).size)
+        // 第二段距離內 near 一直成立，通過就停；避車彎和停等時不成立
+        val r = drive(AlertEngine { _, _ -> listOf(c) }.apply { warnFixed = 500; nearFixed = 200 }, listOf(move(24.0 to 121.0, 180.0, 700.0), 24.002 to 121.0), { 55.0 })
+        assertTrue(r.filter { it.first in 505.0..695.0 }.all { it.second.near }); assertTrue(r.filter { it.first < 495 || it.first > 725 }.none { it.second.near })
+        assertEquals("只有連續一段", 1, r.zipWithNext().count { (a, b) -> !a.second.near && b.second.near })
+        val bay = c.copy(kind = Kind.BAY)
+        assertTrue(drive(AlertEngine { _, _ -> listOf(bay) }.apply { nearFixed = 200 }, listOf(move(24.0 to 121.0, 180.0, 700.0), 24.0 to 121.0), { 55.0 }).none { it.second.near })
+        assertTrue(drive(AlertEngine { _, _ -> listOf(c) }.apply { nearFixed = 200 }, listOf(move(24.0 to 121.0, 180.0, 700.0), 24.0 to 121.0), { if (it > 550) 8.0 else 55.0 }).filter { it.first > 556 }.none { it.second.near })
         assertEquals(1, run(500, 200, 150.0).size)
     }
 
@@ -241,6 +248,7 @@ class AlertEngineTest {
         assertEquals(setOf("gnd"), heard(AlertEngine.Level.AUTO, 45.0))
         assertEquals(setOf("up", "main", "gnd"), heard(AlertEngine.Level.AUTO, 65.0))   // 分不出來就都提醒
         assertEquals(setOf("up"), heard(AlertEngine.Level.UP, 95.0))
+        for (v in listOf(45.0, 65.0, 95.0)) assertEquals(setOf("up", "main", "gnd"), heard(AlertEngine.Level.ALL, v))      // 全部：不管多快都提醒
         assertEquals(setOf("main", "gnd"), heard(AlertEngine.Level.GROUND, 95.0))
     }
 

@@ -48,12 +48,12 @@ class CardPicturesTest {
         val sec = cam.copy(kind = Kind.SECTION, name = "台61線 南向", limit = 90, lengthM = 8300)
         DriveBus.state = DriveState(86, null, 0, 1, true, 90, SectionState(sec, 94.0, 5100.0, 8300.0, 84)); save("A-區間超速")
         DriveBus.state = DriveState(86, null, 0, 1, false, 90, SectionState(sec, 85.0, 5100.0, 8300.0, 90)); save("B-區間")
-        // 前方道路圖：未確認、和 Google 一致、不一致；超速與 300 公尺內的測速點要優先
+        // 交流道圖：路名沒對上、和 Google 一致、不一致；超速與 300 公尺內的測速點要優先
         val k = ForkNet(ctx.assets.open("forks.txt").use { it.readBytes() }.toString(Charsets.UTF_8)).at(24.9583, 121.32509).first { f -> f.road == "國道2號" && f.branches.any { it.name == "大湳" } }
         val i = k.branches.indexOfFirst { it.name == "大湳" }
         DriveBus.state = DriveState(speed = 92)
-        DriveBus.road = RoadPic(k, 600, NavMatch.NONE); assertEquals("前方分岔", save("C-道路圖").first)
-        DriveBus.road = RoadPic(k, 600, NavMatch.Match(NavMatch.Result.SAME, i)); assertEquals("Google 也走這條", save("D-與Google一致").first)
+        DriveBus.road = RoadPic(k, 600, NavMatch.NONE); assertEquals("前方交流道", save("C-交流道圖").first)
+        DriveBus.road = RoadPic(k, 600, NavMatch.Match(NavMatch.Result.SAME, i), "靠右 下交流道"); assertEquals("靠右 下交流道", save("D-與Google一致").first)
         DriveBus.road = RoadPic(k, 600, NavMatch.Match(NavMatch.Result.DIFFERENT)); save("E-與Google不同")
         assertNull(Card.road(DriveState(122, cam, 600, 800, true, 110)))
         assertNull(Card.road(DriveState(98, cam, 250, 500, false, 110)))

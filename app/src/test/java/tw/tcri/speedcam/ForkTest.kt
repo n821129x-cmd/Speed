@@ -30,7 +30,14 @@ class ForkTest {
         return a + b
     }
 
-    private fun drive(p: List<Pair<Double, Double>>, kmh: Double, on: RoadSense.On, level: AlertEngine.Level = AUTO, noise: Double = 0.0, seed: Long = 1,
+    /** Google 通知的樣子：距離一公里以上到 0.1 公里，以下到 50 公尺 */
+    private fun says(f: Fork, pick: Int, la: Double, lo: Double): NavStep {
+        val b = f.branches[pick]; val left = f.locate(la, lo, null)?.left ?: 0.0
+        val d = if (left >= 1000) "%.1f 公里".format(left / 1000) else "${(left / 50).toInt() * 50} 公尺"
+        return NavParser.parse(d, if (b.exit.isNotEmpty()) "${b.exit} 號出口 ${b.name}" else (if (pick == 0) "靠左" else "靠右") + if (b.known) " / ${b.name}" else "")!!
+    }
+
+    private fun drive(p: List<Pair<Double, Double>>, kmh: Double, on: RoadSense.On, level: AlertEngine.Level = AUTO, noise: Double = 0.0, seed: Long = 1, goal: Fork? = null, pick: Int = 0, step: ((Double, Double) -> NavStep?)? = null,
                       each: (Fork?, ForkTracker, Double, Double) -> Unit) {
         val t = ForkTracker(forks, roads); var ms = 0L; val r = Random(seed); var nx = 0.0; var ny = 0.0; var x = 0.0
         for ((a, b) in p.zipWithNext()) {
@@ -38,6 +45,7 @@ class ForkTest {
             while (x < l) {
                 nx = nx * .95 + r.nextGaussian() * noise; ny = ny * .95 + r.nextGaussian() * noise
                 val la = a.first + (b.first - a.first) * x / l; val lo = a.second + (b.second - a.second) * x / l
+                t.step = step?.invoke(la, lo) ?: goal?.let { says(it, pick, la, lo) }
                 each(t.update(Fix(ms, la + ny / 111320, lo + nx / 101000, kmh, h), on, level), t, la, lo)
                 ms += 1000; x += kmh / 3.6
             }
@@ -68,7 +76,7 @@ class ForkTest {
         val f = at(24.95830, 121.32509, 358)
         for (pick in 0..1) {
             var first = 0; val seen = ArrayList<String>(); var gone = 999.0
-            drive(path(f, pick), 95.0, UP) { k, t, la, lo ->
+            drive(path(f, pick), 95.0, UP, goal = f, pick = pick) { k, t, la, lo ->
                 if (k != null && k.id == f.id && first == 0) first = t.left
                 val id = k?.id ?: "-"; if (seen.lastOrNull() != id) seen.add(id)
                 if (k?.id != f.id && first > 0 && gone > 900) gone = Geo.distance(la, lo, f.lat, f.lon)
@@ -81,15 +89,15 @@ class ForkTest {
 
     @Test fun notShownWhenNotOnThisRoad() {
         val f = at(24.95830, 121.32509, 358)
-        drive(path(f, 0).reversed(), 95.0, UP) { k, _, _, _ -> assertNotEquals("對向", f.id, k?.id) }
+        drive(path(f, 0).reversed(), 95.0, UP, step = { _, _ -> NavParser.parse("300 公尺", "18 號出口 大湳") }) { k, _, _, _ -> assertNotEquals("對向", f.id, k?.id) }
         // 平面道路從下方橫越
-        drive(listOf(24.9555 to 121.3200, 24.9555 to 121.3300), 50.0, RoadSense.On.GROUND) { k, _, _, _ -> assertNull(k) }
+        drive(listOf(24.9555 to 121.3200, 24.9555 to 121.3300), 50.0, RoadSense.On.GROUND, step = { _, _ -> NavParser.parse("300 公尺", "右轉") }) { k, _, _, _ -> assertNull(k) }
     }
 
     /** 國1 與五楊高架並行：自動分不出來時不畫，手動切換後才畫 */
     @Test fun parallelElevatedNeedsManualSwitch() {
         val f = forks.forks.first { it.road == "國道1號" && it.branches.any { b -> b.name == "內壢" } }
-        fun shown(level: AlertEngine.Level): Boolean { var s = false; drive(path(f, 0), 95.0, UP, level) { k, _, _, _ -> if (k?.id == f.id) s = true }; return s }
+        fun shown(level: AlertEngine.Level): Boolean { var s = false; drive(path(f, 1), 95.0, UP, level, goal = f, pick = 1) { k, _, _, _ -> if (k?.id == f.id) s = true }; return s }
         assertTrue(shown(AlertEngine.Level.GROUND))
         assertFalse(shown(AlertEngine.Level.UP))
     }
@@ -99,13 +107,29 @@ class ForkTest {
         var shown = 0; var wrong = 0; var all = 0
         for ((i, f) in forks.forks.withIndex()) {
             all++; var ok = false; var bad = false
-            drive(path(f, 0, 0.0), if (f.freeway) 95.0 else 60.0, UP, noise = 1.6, seed = i.toLong()) { k, _, la, lo ->
+            drive(path(f, 0, 0.0), if (f.freeway) 95.0 else 60.0, UP, noise = 1.6, seed = i.toLong(), goal = f, pick = f.branches.size - 1) { k, _, la, lo ->
                 if (k != null) { if (k.id == f.id) ok = true; val a = k.locate(la, lo, null); if (a == null || (a.left > 20 && a.off > 7)) bad = true }
             }
             if (ok) shown++; if (bad) wrong++
         }
         println("ForkTest all=$all shown=$shown wrong=$wrong")
         assertTrue("wrong $wrong", wrong <= all * 0.01); assertTrue("shown $shown", shown >= all * 0.75)
+    }
+
+    /** 只在 Google 要在這裡上下交流道時才顯示；沒開導航、直行路過、Google 要去的是更前面的交流道，都不顯示 */
+    @Test fun onlyWhenGoogleSaysSo() {
+        val f = at(24.95830, 121.32509, 358); val p = path(f, 0)
+        fun ids(on: RoadSense.On = UP, step: (Double, Double) -> NavStep?): Set<String> { val s = HashSet<String>(); drive(p, 95.0, on, step = step) { k, _, _, _ -> k?.let { s.add(it.id) } }; return s }
+        assertEquals("沒開導航", emptySet<String>(), ids { _, _ -> null })
+        assertEquals("直行", emptySet<String>(), ids { la, lo -> NavParser.parse(says(f, 0, la, lo).meters.let { "$it 公尺" }, "沿著國道2號繼續行駛") })
+        assertEquals("還要再開 3 公里才下", emptySet<String>(), ids { la, lo -> NavParser.parse("%.1f 公里".format((says(f, 1, la, lo).meters!! + 3000) / 1000.0), "20 號出口 鶯歌") })
+        assertEquals("要下大湳", setOf(f.id), ids { la, lo -> says(f, 1, la, lo) })
+        assertEquals("高架上右轉", setOf(f.id), ids { la, lo -> NavParser.parse("${says(f, 1, la, lo).meters} 公尺", "右轉") })
+        assertEquals("平面右轉", emptySet<String>(), ids(RoadSense.On.GROUND) { la, lo -> NavParser.parse("${says(f, 1, la, lo).meters} 公尺", "右轉") })
+        // 開到一半關掉導航：5 秒內收掉
+        var n = 0; var left = 0
+        drive(p, 95.0, UP, step = { la, lo -> says(f, 1, la, lo).takeIf { it.meters!! > 500 } }) { k, t, _, _ -> if (k != null) { n++; left = t.left } }
+        assertTrue("關掉導航後 $left", n > 3 && left in 330..500)
     }
 
     @Test fun googleCrossCheck() {

@@ -11,16 +11,18 @@ object DriveBus {
     var status = "尚未啟動"
     /** 有有效的 GPS 訊號 */
     var hasFix = false
-    /** 前方道路圖；null = 沒有要顯示的分岔，或設定用 Google 箭頭 */
+    /** 交流道圖；null = Google 沒有要在前方上下交流道，或設定用 Google 箭頭 */
     var road: RoadPic? = null
     val listeners = LinkedHashSet<() -> Unit>()
     fun notifyChanged() = listeners.toList().forEach { it() }
 }
 
-/** 目前要顯示的分岔、還有多遠、和 Google 比對的結果 */
-class RoadPic(val fork: Fork, val left: Int, val match: NavMatch.Match) {
+/** 目前要顯示的交流道、還有多遠、和 Google 比對的結果；title 是 Google 要你做的動作，例如「靠右 下交流道」 */
+class RoadPic(val fork: Fork, val left: Int, val match: NavMatch.Match, val title: String = "") {
     /** 圖只在這個值改變時才需要重畫 */
     val key get() = "${fork.id}|${match.result}|${match.branch}"
+    /** 圖下方的字 */
+    val note get() = if (match.result == NavMatch.Result.DIFFERENT) "和 Google 不同，看路標" else title.ifEmpty { "前方交流道" }
 }
 
 /** 小卡片現在該顯示哪一種內容 */

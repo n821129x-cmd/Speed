@@ -88,7 +88,7 @@ object CarSession {
                     when (action.substringBefore(':')) {
                         MUTE -> Prefs.setSound(app, if (Prefs.sound(app) == Prefs.SOUND_OFF) Prefs.SOUND_VOICE else Prefs.SOUND_OFF)
                         START_STOP -> if (DriveBus.running && !DriveBus.paused) onStop() else onPlay()
-                        LEVEL -> Prefs.setLevel(app, (Prefs.level(app).ordinal + 1) % 3)
+                        LEVEL -> Prefs.setLevel(app, (Prefs.level(app).ordinal + 1) % AlertEngine.Level.values().size)
                     }
                     publish(app)
                     DriveBus.notifyChanged()
@@ -124,11 +124,7 @@ object CarSession {
      * 時速、距離、速限在圖上已經很大，這裡不重複；也不放每秒會變的數字，避免文字一直閃。
      */
     internal fun carText(s: DriveState, nav: NavStep?, weather: String, road: RoadPic? = null): Pair<String, String> = when {
-        road != null -> (when (road.match.result) {
-            NavMatch.Result.SAME -> "Google 也走這條"
-            NavMatch.Result.DIFFERENT -> "和 Google 不同，看路標"
-            else -> "前方分岔"
-        }) to road.fork.road
+        road != null -> road.note to road.fork.road
         nav != null -> nav.place to ""
         !DriveBus.running -> "按 START 開始" to ""
         !DriveBus.hasFix -> "等待 GPS 訊號" to ""
@@ -148,8 +144,8 @@ object CarSession {
         val (title, place) = carText(st, nav, Weather.line(ctx), road)
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
-        // 道路圖一個分岔只有一張，顯示期間不因時速或距離改變而重送
-        val key = if (road != null) "road|${road.key}|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
+        // 交流道圖一個路口只有一張，顯示期間不因時速或距離改變而重送
+        val key = if (road != null) "road|${road.key}|$title|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
                 "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key
@@ -181,6 +177,7 @@ object CarSession {
                             AlertEngine.Level.AUTO -> R.drawable.ic_level_auto
                             AlertEngine.Level.UP -> R.drawable.ic_level_up
                             AlertEngine.Level.GROUND -> R.drawable.ic_level_ground
+                            AlertEngine.Level.ALL -> R.drawable.ic_level_all
                         }
                     ).build()
                 )

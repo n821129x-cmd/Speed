@@ -72,11 +72,11 @@ adb shell cmd media_session dispatch play; sleep 3; adb shell dumpsys activity s
 
 say "示範畫面"
 demo(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; tab 1; find_tap $1; sleep 1.6; shot $2; sleep 6; }
-demo demoFixed 06-fixed; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit; demo demoPass 16-passed
+demo demoFixed 06-fixed; sleep 1; shot 06-fixed-near; sleep 7; adb logcat -d -s SpeedCam:* | grep -o "靠近提示音.*" | tail -1 | tee -a $LOG; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit; demo demoPass 16-passed
 tab 1; shot 10-settings
 
 tab 1; find_tap demoRoad; sleep 2.5; shot 17-road-demo; sleep 3; shot 17-road-demo2; sleep 4; adb logcat -d -s SpeedCam:* | grep -o "分岔圖資.*" | tail -1 | tee -a $LOG
-say "前方道路圖：設定選用後，國2 往大湳實際開一段"
+say "交流道圖：沒開 Google 導航時，國2 開過大湳不可以出現"
 adb shell am force-stop $P; adb shell "run-as $P sed -i 's#</map>#<boolean name=\"roadPicture\" value=\"true\" /></map>#' shared_prefs/speedcam.xml"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; tab 1; find_tap rowRoadNote; sleep 1; shot 18-road-setting; adb shell input swipe 540 700 540 1900 200; adb shell input swipe 540 700 540 1900 200; adb shell input swipe 540 700 540 1900 200; tab 0
 adb logcat -c; read a b <<< "$(python3 -c "print(*open('tools/track_danan.txt').readline().split()[:2])")"; adb emu geo fix $a $b 10 10 48 >/dev/null
@@ -86,9 +86,9 @@ import subprocess,time
 for l in open('tools/track_danan.txt'):
     a,b,v=l.split(); subprocess.run(['adb','emu','geo','fix',a,b,'10','10',f'{float(v)/1.852:.1f}'],stdout=subprocess.DEVNULL,stdin=subprocess.DEVNULL); time.sleep(.93)
 PY
-for k in $(seq 1 40); do sleep 1; adb logcat -d -s SpeedCam:* | grep -q "道路圖.*→" && break; done; sleep 2; shot 19-road-drive; wait $F
-adb logcat -d -s SpeedCam:* | grep -o "道路圖.*" | tee -a $LOG
-adb shell am force-stop $P; adb shell "run-as $P sed -i 's#<boolean name=\"roadPicture\" value=\"true\" />##' shared_prefs/speedcam.xml"
+wait $F
+echo "出現 $(adb logcat -d -s SpeedCam:* | grep -c "道路圖.*→") 次" | tee -a $LOG
+adb shell am force-stop $P; [ "$NAV" = true ] || adb shell "run-as $P sed -i 's#<boolean name=\"roadPicture\" value=\"true\" />##' shared_prefs/speedcam.xml"
 
 say "深色、橫式"
 adb shell cmd uimode night yes; sleep 3; demo demoFork 11-dark
@@ -108,10 +108,24 @@ rows=list(csv.DictReader(open('data/raw/npa_7320.csv',encoding='utf-8-sig')))[1:
 for r in rows:
     if r['CityName']=='國道一號' and '高架' not in r['Address'] and km_of(r['Address']): fw[('1',False)].append((km_of(r['Address']),(float(r['Latitude']),float(r['Longitude']))))
 fw[('1',False)].sort(); F=FreewayKm(fw); k=311.0
-while k<319.6:
+while k<323.0:
     h=F.at('1',k,True)
     if h: print(f"{h[0][1]:.6f} {h[0][0]:.6f}")
     k+=0.035
+# 最後一段沿著 324 大灣出口的線形開，再走出口匝道
+v=next(l for l in open('app/src/main/assets/forks.txt',encoding='utf-8') if l.startswith('2300492,12024806,181')).rstrip('\n').split('\t')
+def pts(s):
+    y=x=0; o=[]
+    for i,p in enumerate(s.split(' ')):
+        a,b=map(int,p.split(',')); y,x=(a,b) if i==0 else (y+a,x+b); o.append((y/1e5,x/1e5))
+    return o
+p=pts(v[4])+pts(v[6].split(';')[4])[1:]; left=0.0
+import math
+for (a,b),(c,d) in zip(p,p[1:]):
+    n=math.hypot((c-a)*111320,(d-b)*102500)
+    while left<n:
+        t=left/n; print(f"{b+(d-b)*t:.6f} {a+(c-a)*t:.6f}"); left+=32
+    left-=n
 PY
 echo "軌跡點數 $(wc -l < /tmp/freeway.txt)" | tee -a $LOG
 python3 - <<'PY' & F=$!
@@ -126,7 +140,11 @@ adb logcat -c; adb shell am start -a android.intent.action.VIEW -d "google.navig
 for k in 1 2 3 4 5; do tap "略過|我知道了|知道了|確定|開始|接受並繼續|不用了，謝謝|關閉" && sleep 4; done; sleep 6; shot 13-maps
 echo "導航中、App 還沒啟動：前景服務 $(fg)，紀錄 $(adb shell run-as $P cat files/nav_log.txt 2>/dev/null | wc -l) 行，出聲 $(alerts | wc -l) 次" | tee -a $LOG
 adb shell am start -n $P/.MainActivity --ez start true >/dev/null; sleep 4; shot 13-nav-start; adb shell input keyevent HOME
-for k in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 20; case $k in 3|6|9|12) adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; shot 14-nav-$k; adb shell input keyevent HOME;; esac; done
+for k in 1 2 3 4 5 6 7 8 9; do sleep 20; case $k in 3|6|9) adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; shot 14-nav-$k; adb shell input keyevent HOME;; esac; done
+for k in $(seq 1 260); do sleep 1; adb logcat -d -s SpeedCam:* | grep -q "道路圖.*→" && break; done
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; shot 19-road-drive; adb shell input keyevent HOME; sleep 45
+echo "交流道圖：$(adb logcat -d -s SpeedCam:* | grep -o "道路圖.*" | tr '\n' ';')" | tee -a $LOG
+adb shell "run-as $P sed -i 's#<boolean name=\"roadPicture\" value=\"true\" />##' shared_prefs/speedcam.xml"
 adb shell dumpsys notification --noredact | grep -A60 "pkg=com.google.android.apps.maps" | grep -E "category|flags=|android\.(title|text|subText|bigText|template|largeIcon)|channel=" | cut -c1-200 | sed -n 1,24p | tee -a $LOG
 adb shell run-as $P cat files/nav_log.txt 2>/dev/null | tee -a $LOG
 alerts | tee -a $LOG

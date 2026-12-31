@@ -29,6 +29,8 @@ class Speaker(private val ctx: Context) {
 
     companion object {
         const val GOOGLE_TTS = "com.google.android.tts"
+        /** 兩聲相隔 0.35 秒，第二聲之後停 1.5 秒再響下一組 */
+        private const val PAIR_EVERY_MS = 350L + 1500L
     }
 
     private var tts: TextToSpeech? = null
@@ -127,7 +129,7 @@ class Speaker(private val ctx: Context) {
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attrs).build()
     private val release = Runnable {
-        if (pending <= 0 && held) { audio.abandonAudioFocusRequest(focus); held = false }
+        if (pending <= 0 && held && !looping) { audio.abandonAudioFocusRequest(focus); held = false }
     }
 
     /** 提示音與語音開始前呼叫；沒有語音時，ms 毫秒後自動釋放 */
@@ -145,7 +147,59 @@ class Speaker(private val ctx: Context) {
     private var chimeEnds = 0L
 
     /** 換提示音風格後先在背景算好 */
-    fun warm() { val t = Prefs.tone(ctx); kotlin.concurrent.thread(priority = Thread.MIN_PRIORITY) { Chime.warm(t) } }
+    fun warm() {
+        val t = Prefs.tone(ctx)
+        kotlin.concurrent.thread(priority = Thread.MIN_PRIORITY) {
+            if (t == Tone.PIANO) try { Chime.loadPiano { m -> ctx.assets.open("piano/$m.raw").use { it.readBytes() } } }
+            catch (e: Exception) { android.util.Log.w("SpeedCam", "琴音載入失敗，改用合成音", e) }
+            Chime.warm(t)
+        }
+    }
+
+    // ---------- 第二段提醒：兩聲一組，一直重複到通過 ----------
+
+    private var looping = false
+    /** 最近一次確認還在接近的時間；定位中斷就會停 */
+    private var loopSeen = 0L
+    private var lastPair = 0L
+    /** 這一輪重複了幾組，測試用 */
+    var pairs = 0; private set
+
+    /** 設定頁示範中：行車的狀態先不要蓋掉示範 */
+    private var demoing = false
+
+    /** 每次定位呼叫一次：還在第二段距離內就傳 true，通過、轉走、暫停傳 false */
+    fun near(on: Boolean, demo: Boolean = false) {
+        if (demoing && looping && !demo) return
+        demoing = demo
+        if (!on || Prefs.sound(ctx) == Prefs.SOUND_OFF) { stopLoop(); return }
+        loopSeen = android.os.SystemClock.elapsedRealtime()
+        if (looping) return
+        looping = true; pairs = 0
+        main.post(loop)
+    }
+
+    private fun stopLoop() {
+        if (!looping) return
+        looping = false
+        main.removeCallbacks(loop)
+        main.removeCallbacks(release); main.postDelayed(release, maxOf(0L, chimeEnds - android.os.SystemClock.elapsedRealtime()) + 900)
+        android.util.Log.i("SpeedCam", "靠近提示音結束，重複 $pairs 組")
+    }
+
+    private val loop = object : Runnable {
+        override fun run() {
+            if (!looping) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - loopSeen > 3000) { stopLoop(); return }
+            // 語音或別的提示音先講完，再接著響
+            val wait = maxOf(lastPair + PAIR_EVERY_MS - now, chimeEnds - now, if (pending > 0) 150L else 0L)
+            if (wait > 0) { main.postDelayed(this, wait); return }
+            pairs++
+            chime(listOf(Chime.NEAR))
+            main.postDelayed(this, PAIR_EVERY_MS)
+        }
+    }
 
     /** 依序播放提示音，和語音走同一個導航聲道。前一個還沒響完就排在後面；超速警告直接插隊 */
     fun chime(list: List<Chime>) {
@@ -155,6 +209,7 @@ class Speaker(private val ctx: Context) {
         val wait = if (urgent) 0L else maxOf(0L, chimeEnds - now)
         if (urgent) live.forEach { fade(it, 0f, 60) }
         else live.lastOrNull()?.let { old -> main.postDelayed({ fade(old, 0f, 300) }, wait) }
+        if (Chime.NEAR in list) lastPair = now + wait
         val tone = Prefs.tone(ctx)
         val s = Chime.mix(list, tone, wait.toInt())
         holdMusic(s.cueMs + if (tone == Tone.BEEP) 500L else 900L)      // 音樂在尾音中就回來

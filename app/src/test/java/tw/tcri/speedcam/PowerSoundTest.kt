@@ -67,6 +67,23 @@ class IdleWatchTest {
 }
 
 class ChimeTest {
+    private companion object { init { Chime.loadPiano { java.io.File("src/main/assets/piano/$it.raw").readBytes() } } }
+
+    /** 開頭以外，音量突然變大的時間點（毫秒） */
+    private fun hits(s: Sound): List<Int> {
+        val n = s.rate / 100; val e = (0 until s.pcm.size / n).map { k -> (0 until n).maxOf { abs(s.pcm[k * n + it].toInt()) } }
+        val out = ArrayList<Int>(); for (k in e.indices) { val before = if (k < 3) 0 else (k - 3 until k).maxOf { e[it] }; if (e[k] > 9000 && e[k] > before * 1.35 && (out.isEmpty() || k * 10 - out.last() > 100)) out.add(k * 10) }
+        return out
+    }
+
+    @Test fun 第一次一聲靠近兩聲相隔035秒() {
+        for (t in listOf(Tone.PIANO, Tone.BEEP)) {
+            assertEquals("$t", 1, hits(Chime.APPROACH.sound(t)).size)
+            val h = hits(Chime.NEAR.sound(t)); assertEquals("$t $h", 2, h.size); assertEquals(350.0, (h[1] - h[0]).toDouble(), 20.0)
+        }
+        for (t in Tone.values()) assertTrue("$t 要在下一組之前講完", Chime.NEAR.sound(t).cueMs + Chime.LEAD_MS < 1850)
+    }
+
     @Test fun 每種風格每個提示音都正常() {
         for (t in Tone.values()) for (c in Chime.values()) {
             val s = c.sound(t); val name = "$t $c"
@@ -77,7 +94,7 @@ class ChimeTest {
     }
 
     @Test fun 越往下越低越慢() {
-        fun hz(t: Tone): Int { val x = Chime.APPROACH.sound(t); val p = x.pcm; val a = x.rate / 10; return (a until a + x.rate / 5).count { p[it] < 0 && p[it + 1] >= 0 } * 5 }
+        fun hz(t: Tone): Int { val x = Chime.APPROACH.sound(t); val p = x.pcm; val a = x.rate / 20; return (a until a + x.rate / 8).count { p[it] < 0 && p[it + 1] >= 0 } * 8 }
         assertTrue("${hz(Tone.LOW)} ${hz(Tone.LOWER)} ${hz(Tone.LOWEST)}", hz(Tone.LOW) > hz(Tone.LOWER) && hz(Tone.LOWER) > hz(Tone.LOWEST) && hz(Tone.BEEP) > 1000)
         assertTrue(Chime.APPROACH.sound(Tone.LOW).ms < Chime.APPROACH.sound(Tone.LOWER).ms && Chime.APPROACH.sound(Tone.LOWER).ms < Chime.APPROACH.sound(Tone.LOWEST).ms)
         assertSame("最低的風格，超速改用 6-1", Chime.OVER.sound(Tone.LOW), Chime.OVER.sound(Tone.LOWEST))

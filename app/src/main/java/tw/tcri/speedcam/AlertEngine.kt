@@ -45,7 +45,9 @@ data class DriveState(
     /** 剛通過的測速點，顯示幾秒 */
     val passed: Cam? = null,
     /** 自動判斷目前在國道還是平面；null = 尚無線形資料 */
-    val on: RoadSense.On? = null
+    val on: RoadSense.On? = null,
+    /** 已進入第二段距離：提示音重複響到通過 */
+    val near: Boolean = false
 )
 
 /**
@@ -72,7 +74,8 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         private const val NEAR_SIDE = 80.0
     }
 
-    enum class Level(val label: String) { AUTO("自動"), UP("高架"), GROUND("平面") }
+    /** ALL：不分高架平面，前方有測速就提醒 */
+    enum class Level(val label: String) { AUTO("自動"), UP("高架"), GROUND("平面"), ALL("全部") }
 
     var bayEnabled = true
 
@@ -183,7 +186,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             announced = true
             firstAt[best.id] = f.timeMs
             // 一出現就已經在第二段距離內（例如剛轉彎），只提醒這一次
-            if (nearFixed.let { it != null && bestD <= it }) nearDone.add(best.id)
+            if (best.kind != Kind.BAY && nearFixed.let { it != null && bestD <= it }) nearDone.add(best.id)
             out.add(Alert.Approach(best, bestD.roundToInt()))
         } else if (best != null && f.kmh > 15 && best.kind != Kind.BAY && nearFixed.let { it != null && bestD <= it } && best.id !in nearDone) {
             nearDone.add(best.id)
@@ -217,7 +220,8 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             limit = limit,
             section = activeSection,
             passed = if (best == null) passed else null,
-            on = if (net == null) null else sense.on
+            on = if (net == null) null else sense.on,
+            near = best != null && best.id in nearDone && f.kmh > 15
         ) to out
     }
 
@@ -233,12 +237,14 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         /** 國道、快速道路上的測速點：已在上面，或貼著線形且車速夠快 */
         fun expressOk() = if (mapped) express || (sense.beside && f.kmh >= min(65.0, (c.limit ?: 100) * 0.75)) else (c.limit ?: 100) < 80 || f.kmh >= 50
         return when (level) {
+            Level.ALL -> true
             Level.UP -> c.road == Road.UP || (c.road == Road.EXPRESS && !c.stacked)
             Level.GROUND -> c.road == Road.GROUND || (c.road == Road.EXPRESS && expressOk())
             Level.AUTO -> when {
                 c.road != Road.GROUND -> expressOk()
-                express -> false
-                else -> !(c.stacked && (c.limit ?: 50) <= 60 && f.timeMs - fastSince >= 8000)
+                // 只靠時速判斷在上面時，時速要比這支平面測速的速限快 10 以上才略過；已經顯示的再放寬，不會忽隱忽現
+                express -> sense.bySpeed && f.kmh <= (c.limit ?: 50) + (if (tracks[c.id]?.on == true) 18 else 10)
+                else -> known || !(c.stacked && (c.limit ?: 50) <= 60 && f.timeMs - fastSince >= 8000)
             }
         }
     }

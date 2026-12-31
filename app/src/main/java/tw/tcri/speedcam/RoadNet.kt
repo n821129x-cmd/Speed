@@ -127,12 +127,12 @@ class RoadNet(text: String) {
 }
 
 /**
- * 判斷現在在國道／快速道路／高架上，還是平面道路。依可信度：
- *   1. Google 導航的下一步（例如「N 號出口」只有在上面才會出現）
- *   2. 走過上匝道、下匝道
- *   3. 位置離高架近，還是離旁邊的平面道路近
- *   4. 車速
- * 有記憶：上了高架後塞車變慢不會誤判。分不出來時為 UNKNOWN，兩層都提醒，寧可多提醒也不漏。
+ * 判斷現在在國道／快速道路／高架上，還是平面道路。以時速為主：
+ *   附近有國道、快速道路或高架，而且開到 65 以上持續 4 秒 → 在上面；慢下來 → 平面。
+ *   附近沒有這些路 → 不管多快都是平面。
+ * 另外三種情況比時速更確定，用來修正：Google 導航寫明了、走過上下匝道、位置明顯偏向其中一條。
+ * 確認在上面之後（靠這三種，或 68 以上開了 20 秒，平面道路有紅綠燈很難做到），塞車變慢也不會改判；
+ * 還沒確認就慢下來 15 秒，改回平面。
  */
 class RoadSense {
     enum class On(val label: String) { UNKNOWN("判斷中"), EXPRESS("國道／快速道路"), GROUND("平面道路") }
@@ -153,11 +153,17 @@ class RoadSense {
     private var navUp = 0.0
     private var navDown = 0.0
     private var stopped = 0.0
+    private var slow = 0.0          // 時速 45 以下持續幾秒
+    private var cruise = 0.0        // 在上面、68 以上累計幾秒
+    private var ground = 0.0        // 位置偏向平面道路的累計秒數，消退得慢，不受一兩次飄移影響
+    private var lean = 0.0          // 平面與高架的距離差，取約 8 秒平均；負的代表比較靠近平面道路
+    /** 在上面是只靠時速判斷的，沒有匝道、導航或位置佐證 */
+    var bySpeed = false; private set
     private var mixed = false       // 高架正下方就有平面道路，位置分不出來
 
     fun reset() {
         on = On.UNKNOWN; beside = false; last = 0; fast = 0.0; far = 0.0; mean = 99.0
-        closer = 0.0; lower = 0.0; up = 0.0; down = 0.0; upAt = 0; navUp = 0.0; navDown = 0.0; stopped = 0.0; mixed = false
+        closer = 0.0; lower = 0.0; up = 0.0; down = 0.0; upAt = 0; navUp = 0.0; navDown = 0.0; stopped = 0.0; mixed = false; slow = 0.0; cruise = 0.0; ground = 0.0; lean = 0.0; bySpeed = false
     }
 
     /** nav：導航文字推得的位置；null = 沒導航或看不出來 */
@@ -167,6 +173,8 @@ class RoadSense {
         // 高架正下方停很久，多半是紅綠燈：放棄原判斷，改成兩層都提醒
         stopped = if (f.kmh < 3) stopped + dt else 0.0
         if (stopped >= 25 && mixed && on == On.EXPRESS && nav != On.EXPRESS) on = On.UNKNOWN
+        slow = if (f.kmh < 45) slow + dt else 0.0
+        if (nav != On.EXPRESS && ((on == On.EXPRESS && bySpeed && slow >= 15) || (on == On.UNKNOWN && slow >= 10))) { on = On.GROUND; fast = 0.0 }
         val h = f.heading ?: return                 // 停等時維持原判斷
         val n = net.near(f.lat, f.lon, h)
         val ramp = net.near(f.lat, f.lon, h, RoadNet.Kind.RAMP)
@@ -178,10 +186,10 @@ class RoadSense {
         mixed = n != null && !n.freeway && dg <= dm + 10
 
         // 車速
-        if (n != null && dm <= 30 && dg + 8 >= dm && !(nav == On.GROUND && n.freeway)) {
+        if (n != null && dm <= 30 && nav != On.GROUND) {
             mean = if (mean > 90) dm else mean * 0.75 + dm * 0.25
-            // 平地上的國道旁不會有這麼近的平面道路，門檻可低；高架橋下、側車道容易混淆，要開得更快才算
-            val need = if (n.freeway && !n.bridge && mean <= 15) 62.0 else 78.0
+            // 位置明顯偏向旁邊的平面道路時，要開得更快才算在上面
+            val need = if (ground >= 8) 999.0 else if (ground >= 3 || dg + 8 < dm) 78.0 else if (n.freeway && !n.bridge && mean <= 15) 62.0 else 65.0
             fast = if (f.kmh >= need) min(6.0, fast + dt) else max(0.0, fast - dt)
         } else { fast = 0.0; mean = 99.0 }
 
@@ -197,6 +205,10 @@ class RoadSense {
         }
         closer = (closer + rate * dt).coerceIn(0.0, 8.0)
         lower = if (dg <= 12 && lead <= -14) lower + dt else 0.0
+        lean += ((dg - dm).coerceIn(-30.0, 30.0) - lean) * min(1.0, dt / 8)
+        ground = (ground + when { dg <= 20 && lean <= -7 -> dt; dm + 5 <= dg -> -dt * 2; else -> -dt * 0.3 }).coerceIn(0.0, 14.0)
+        cruise = if (on == On.EXPRESS && dm <= 30 && f.kmh >= 68 && ground < 3) cruise + dt else if (on != On.EXPRESS) 0.0 else cruise
+        if (cruise >= 20) bySpeed = false
 
         // 匝道：要明顯比旁邊的平面道路和主線都近
         val onRamp = dr <= 12 && dr + 6 <= dg && dr + 5 <= dm
@@ -208,12 +220,15 @@ class RoadSense {
 
         far = if (n == null || dm > 60) far + dt else 0.0
         when {
-            navUp >= 2 -> { on = On.EXPRESS; closer = 0.0 }
+            navUp >= 2 -> { on = On.EXPRESS; bySpeed = false; closer = 0.0 }
             navDown >= 3 && (dg <= 30 || dm > 30) -> { on = On.GROUND; fast = 0.0; closer = 0.0 }
             down >= 60 -> { if (on == On.EXPRESS) on = On.UNKNOWN; fast = 0.0; closer = 0.0; upAt = 0 }
-            upAt != 0L && f.timeMs - upAt <= 15_000 && dm <= 15 -> { on = On.EXPRESS; upAt = 0 }
-            lower >= 5 || far >= 5 -> { on = On.GROUND; closer = 0.0 }
-            fast >= 5 || closer >= 8 -> on = On.EXPRESS
+            upAt != 0L && f.timeMs - upAt <= 15_000 && dm <= 15 -> { on = On.EXPRESS; bySpeed = false; upAt = 0 }
+            far >= 5 -> { on = On.GROUND; closer = 0.0 }
+            closer >= 8 -> { on = On.EXPRESS; bySpeed = false }
+            ground >= 10 -> { on = On.GROUND; fast = 0.0 }
+            fast >= 4 -> { if (on != On.EXPRESS) bySpeed = true; on = On.EXPRESS }
+            lower >= 5 -> { on = On.GROUND; closer = 0.0 }
         }
     }
 }

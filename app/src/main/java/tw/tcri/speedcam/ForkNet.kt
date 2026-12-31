@@ -157,7 +157,10 @@ class ForkNet(text: String) {
     }
 }
 
-/** 行車中決定現在要顯示哪一個分岔。不確定時不顯示：畫錯路比不畫更危險 */
+/**
+ * 行車中決定現在要不要顯示交流道圖。只有 Google 導航要在這裡上、下交流道，匯入，靠左靠右，或在高架上轉彎時才顯示；
+ * 沒開導航、或只是路過的交流道都不顯示。不確定時也不顯示：畫錯路比不畫更危險。
+ */
 class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
     var freewayFrom = 800
     var otherFrom = 400
@@ -166,11 +169,27 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
     /** 沿路到分岔的距離 */
     var left = 0; private set
 
+    /** Google 導航的下一步；seconds = 這則通知是幾秒前收到的 */
+    var step: NavStep? = null
+    var seconds = 0L
+
     private var want: String? = null
     private var last = 0L
     private var offSince = 0L
 
-    fun reset() { fork = null; want = null; offSince = 0L }
+    fun reset() { fork = null; want = null; offSince = 0L; lostSince = 0L }
+
+    /** Google 說的那個路口現在還有幾公尺；不是交流道或太久沒更新就回傳 null */
+    private fun target(kmh: Double, on: RoadSense.On): Double? {
+        val s = step ?: return null
+        val d = s.meters ?: return null
+        if (seconds > 60 || s.raw.contains("重新規劃") || !(s.important || (on == RoadSense.On.EXPRESS && (s.action == NavStep.Action.TURN || roadOnly(s))))) return null
+        return d - seconds * kmh / 3.6
+    }
+    private var lostSince = 0L
+
+    /** 只寫路名，例如「辛亥路二段」：人在高架上時就是要從這裡下去 */
+    private fun roadOnly(s: NavStep) = s.action == NavStep.Action.OTHER && (s.meters ?: 0) > 0 && NavStep.CONTINUE.find(s.raw) == null
 
     fun update(f: Fix, on: RoadSense.On, level: AlertEngine.Level): Fork? {
         val gap = last != 0L && f.timeMs - last > 5000
@@ -180,11 +199,16 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
             val a = k.locate(f.lat, f.lon, null)
             if (a == null || a.off > 40) { if (offSince == 0L) offSince = f.timeMs } else offSince = 0L
             val beyond = a != null && a.left < 1 && Geo.distance(f.lat, f.lon, k.lat, k.lon) > 30
-            if (beyond || (offSince != 0L && f.timeMs - offSince >= 3000)) reset()
+            // 導航關掉或改走別條：不留著舊圖。快到路口時 Google 會提早換成下一步，所以 150 公尺內照樣顯示到通過
+            val goal = target(f.kmh, on)
+            val gone = (a?.left ?: 0.0) > 150 && (goal == null || goal - a!!.left > SAME_M + 100)
+            if (gone) { if (lostSince == 0L) lostSince = f.timeMs } else lostSince = 0L
+            if (beyond || (offSince != 0L && f.timeMs - offSince >= 3000) || (lostSince != 0L && f.timeMs - lostSince >= 5000)) reset()
             else { left = a?.left?.toInt() ?: left; return k }
         }
         val h = f.heading ?: return null
-        val c = find(f, h, on, level)
+        val goal = target(f.kmh, on)
+        val c = if (goal == null) null else find(f, h, on, level, goal)
         if (c == null) { want = null; return null }
         if (c.fork.id != want) { want = c.fork.id; return null }      // 連續兩次成立才顯示
         want = null; offSince = 0L
@@ -192,7 +216,7 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
         return fork
     }
 
-    private fun find(f: Fix, h: Double, on: RoadSense.On, level: AlertEngine.Level): Fork.At? {
+    private fun find(f: Fix, h: Double, on: RoadSense.On, level: AlertEngine.Level, goal: Double): Fork.At? {
         val hits = forks.at(f.lat, f.lon).mapNotNull { it.locate(f.lat, f.lon, h) }.filter {
             it.off <= 25 && it.left > 5 && it.left <= (if (it.fork.freeway && !it.fork.ramp) freewayFrom else otherFrom)
         }
@@ -210,7 +234,7 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
         val near = ok.minByOrNull { it.off }!!
         val twin = net.beside(f.lat, f.lon, h, near.lat, near.lon)
         val split = ok.any { apart(it, near) }
-        if (level == AlertEngine.Level.AUTO) { if (twin < near.off + MARGIN || split) return null }
+        if (level == AlertEngine.Level.AUTO || level == AlertEngine.Level.ALL) { if (twin < near.off + MARGIN || split) return null }
         else if (twin < 35 || split) {
             val high = level == AlertEngine.Level.UP
             ok = ok.filter { it.fork.road.contains("高架") == high }
@@ -218,7 +242,16 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
             val n = ok.minByOrNull { it.off }!!
             if (ok.any { apart(it, n) }) return null
         }
-        val c = ok.minByOrNull { it.left }!!      // 同一條路上取最近的
+        // 同一條路上可能連續有好幾個，要挑 Google 說的那一個：路名對得上的優先，再看距離
+        val s = step!!
+        val same = ok.filter { abs(it.left - goal) <= SAME_M }.map { it to NavMatch.match(it.fork, it.left.toInt(), s, 0, check = false).result }
+            .filter { it.second != NavMatch.Result.DIFFERENT }
+        val named = same.filter { it.second == NavMatch.Result.SAME }.map { it.first }
+        if (named.isEmpty() && roadOnly(s)) return null           // 只寫路名時，要和圖上的路名對得起來才算
+        val c = (if (named.isNotEmpty()) named else same.map { it.first }).sortedBy { abs(it.left - goal) }.let { l ->
+            // 兩個都可能、距離又差不多：分不出來就不畫
+            if (named.isEmpty() && l.size > 1 && abs(l[1].left - goal) - abs(l[0].left - goal) < 60) null else l.firstOrNull()
+        } ?: return null
         return if (settled(c, f, h)) c else null
     }
 
@@ -240,6 +273,8 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
     companion object {
         /** 另一條路要比自己這條遠這麼多公尺才算分得清楚 */
         private const val MARGIN = 14.0
+        /** Google 報的距離和圖資距離差多少以內，算同一個路口。Google 一公里以上只報到 0.1 公里 */
+        private const val SAME_M = 200.0
     }
 
     /** 兩個位置在不同的路上（線形相距 7 公尺以上） */

@@ -78,7 +78,7 @@ class Announcer private constructor(ctx: Context) {
                     Kind.BAY -> "避車彎，可能有臨時測速"
                 } + lim(a.cam.limit)
             }
-            is Alert.Near -> "${maxOf(50, (a.meters + 25) / 50 * 50)} 公尺，" + (if (a.cam.kind == Kind.SECTION) "區間測速" else "測速照相") + lim(a.cam.limit)
+            is Alert.Near -> "前方 ${maxOf(50, (a.meters + 25) / 50 * 50)} 公尺，" + (if (a.cam.kind == Kind.SECTION) "區間測速" else "測速照相") + lim(a.cam.limit)
             is Alert.Overspeed -> "超速，目前 ${a.speed}，速限 ${a.limit}，請減速"
             is Alert.Passed -> "已通過測速點"
             is Alert.SectionEnter -> "進入區間測速，全長 " +
@@ -106,9 +106,9 @@ object Prefs {
     /** 提示音大小：小、中、大 */
     fun volume(c: Context) = sp(c).getInt("volume", 2).coerceIn(0, 2)
     fun setVolume(c: Context, v: Int) = put(c, "volume", v)
-    /** 提示音風格，預設 6-2 */
-    fun tone(c: Context) = Tone.values()[sp(c).getInt("tone", Tone.LOWER.ordinal).coerceIn(0, Tone.values().size - 1)]
-    fun setTone(c: Context, v: Int) = put(c, "tone", v)
+    /** 提示音風格，預設鋼琴。存名稱，日後增減選項才不會錯位 */
+    fun tone(c: Context) = Tone.values().firstOrNull { it.name == sp(c).getString("toneName", null) } ?: Tone.PIANO
+    fun setTone(c: Context, v: Int) = sp(c).edit().putString("toneName", Tone.values()[v].name).apply()
     fun gain(c: Context) = floatArrayOf(0.15f, 0.4f, 1f)[volume(c)]
     /** 第一段：提前幾公尺提醒，0 = 依車速 */
     val FAR = listOf(500, 800, 1000, 0)
@@ -121,7 +121,7 @@ object Prefs {
     fun weather(c: Context) = sp(c).getBoolean("weather", true)
     fun setWeather(c: Context, v: Boolean) = put(c, "weather", v)
     fun setDistance(c: Context, v: Int) = put(c, "distance", v)
-    fun level(c: Context) = AlertEngine.Level.values()[sp(c).getInt("level", 0).coerceIn(0, 2)]
+    fun level(c: Context) = AlertEngine.Level.values()[sp(c).getInt("level", 0).coerceIn(0, AlertEngine.Level.values().size - 1)]
     fun setLevel(c: Context, v: Int) = put(c, "level", v)
     fun vibrate(c: Context) = sp(c).getBoolean("vibrate", true)
     fun setVibrate(c: Context, v: Boolean) = put(c, "vibrate", v)

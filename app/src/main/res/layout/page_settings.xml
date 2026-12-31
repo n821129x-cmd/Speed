@@ -32,7 +32,7 @@
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_tone" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
                 <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="提示音" />
-                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="點選後會試聽；6-3 最低最慢，開車時聽不清楚就選 6-1" />
+                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="點選後會試聽；鋼琴最柔和，聽不清楚就選嗶聲" />
             </LinearLayout>
         </LinearLayout>
         <tw.tcri.speedcam.TabsView android:id="@+id/segTone" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
@@ -72,18 +72,18 @@
     <LinearLayout style="@style/Card">
         <TextView style="@style/Sec" android:text="試聽告警" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-            <Button android:id="@+id/demoFixed" style="@style/Chip" android:text="固定" />
+            <Button android:id="@+id/demoFixed" style="@style/Chip" android:text="固定測速" />
             <Button android:id="@+id/demoSection" style="@style/Chip" android:text="區間" />
             <Button android:id="@+id/demoBay" style="@style/Chip" android:text="避車彎" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
             <Button android:id="@+id/demoOver" style="@style/Chip" android:text="超速" />
             <Button android:id="@+id/demoExit" style="@style/Chip" android:text="交流道" />
-            <Button android:id="@+id/demoFork" style="@style/Chip" android:text="岔路" />
+            <Button android:id="@+id/demoFork" style="@style/Chip" android:text="靠左靠右" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
             <Button android:id="@+id/demoPass" style="@style/Chip" android:text="通過測速點" />
-            <Button android:id="@+id/demoRoad" style="@style/Chip" android:text="前方道路圖" />
+            <Button android:id="@+id/demoRoad" style="@style/Chip" android:text="交流道圖" />
         </LinearLayout>
     </LinearLayout>
     <LinearLayout style="@style/Card">
@@ -97,9 +97,9 @@
         </LinearLayout>
         <tw.tcri.speedcam.TabsView android:id="@+id/segRoad" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         <LinearLayout android:id="@+id/boxFork" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="國道主線，分岔前幾公尺出現" />
+            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="國道主線，幾公尺前出現" />
             <tw.tcri.speedcam.TabsView android:id="@+id/segForkFar" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
-            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="匝道、快速道路、市區高架，分岔前幾公尺出現" />
+            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="匝道、快速道路、市區高架，幾公尺前出現" />
             <tw.tcri.speedcam.TabsView android:id="@+id/segForkNear" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/rowNav" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">

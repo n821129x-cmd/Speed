@@ -28,11 +28,13 @@ object NavMatch {
         return ALIAS[t] ?: t
     }
 
-    /** seconds：這則通知是幾秒前收到的；left：到分岔的距離 */
-    fun match(f: Fork, left: Int, s: NavStep?, seconds: Long): Match {
-        if (s == null || seconds > 10 || f.crowded || USELESS.containsMatchIn(s.raw)) return NONE
-        val d = s.meters ?: return NONE
-        if (abs(d - left) > NEAR_M) return NONE
+    /** seconds：這則通知是幾秒前收到的；left：到路口的距離。check = false 時只比路名，距離由呼叫端先確認 */
+    fun match(f: Fork, left: Int, s: NavStep?, seconds: Long, check: Boolean = true): Match {
+        if (s == null || USELESS.containsMatchIn(s.raw)) return NONE
+        if (check) {
+            val d = s.meters ?: return NONE
+            if (seconds > 10 || f.crowded || abs(d - left) > NEAR_M) return NONE
+        }
         val ex = NavParser.EXIT_NO.find(s.raw)
         val no = ex?.groupValues?.get(1)?.uppercase()
         val words = (listOfNotNull(ex?.groupValues?.get(2)) + (if (ex != null) s.raw.removeRange(ex.range) else s.raw).split('/', '、', '，').flatMap { p ->
