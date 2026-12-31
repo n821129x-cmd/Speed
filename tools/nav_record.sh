@@ -44,6 +44,11 @@ sleep 5
 adb shell am start -a android.intent.action.VIEW -d "google.navigation:q=${B#*,},${B%,*}" $G; sleep 10
 for k in 1 2 3 4 5; do read a b c d <<< "$(box '略過|我知道了|知道了|確定|開始|接受並繼續|不用了，謝謝|關閉')"; [ -n "$a" ] && adb shell input tap $(( (a+c)/2 )) $(( (b+d)/2 )) && sleep 4; done
 adb exec-out screencap -p > /tmp/$N.png
+if [ "$PROBE" = true ]; then      # 查通知格式：印出 Google 地圖通知的所有欄位
+  adb shell dumpsys package $G | grep -m1 versionName; adb shell getprop ro.build.version.release_or_codename
+  for k in 1 2 3 4; do sleep 25; echo "== 第 $k 次"; adb shell dumpsys notification --noredact | awk '/NotificationRecord\(/{on=/com.google.android.apps.maps/} on' | grep -vE "^ *(mImportance|mAdjust|mRanking|stats|mSound|mVibration|mLight|mShow|mInterrupt|mIntercept|mHidden|mCreation|mVisib|mUpdate|mGlobal|mPackage|mUser|mSnooze|record|opPkg)" | head -70; done
+  adb shell "run-as $P cat files/nav_log.txt" | tail -25; adb exec-out screencap -p > /tmp/$N-2.png; kill $F; exit 0
+fi
 wait $F; sleep 3
 adb shell "run-as $P cat files/nav_log.txt" | tr -d '\r' > $O/$N.nav.txt
 echo "時區 $(adb shell date +%z)" >> $O/$N.nav.txt
