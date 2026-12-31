@@ -148,7 +148,7 @@ class CardScene(private val m: CardModel, private val style: CardStyle) {
                 num(name, 32f, 134f, 156f, 62f, align = 1)
             } else {
                 // 路名長就分兩行，字才夠大：「辛亥路／二段」
-                val cut = if (name.length < 5) 0 else (Regex("[路街道線]").findAll(name).map { it.range.last + 1 }.firstOrNull { it in 2..name.length - 2 } ?: (name.length + 1) / 2)
+                val cut = if (name.length < 5) 0 else if (Regex("^[上接].*\\d").containsMatchIn(name)) 1 else (Regex("[路街道線]").findAll(name).map { it.range.last + 1 }.firstOrNull { it in 2..name.length - 2 } ?: (name.length + 1) / 2)
                 if (cut == 0) num(name, 32f, 106f, 158f, 60f, align = 1)
                 else { num(name.take(cut).trim(), 32f, 74f, 158f, 54f, align = 1); num(name.drop(cut).trim(), 32f, 140f, 158f, 54f, align = 1) }
             }
