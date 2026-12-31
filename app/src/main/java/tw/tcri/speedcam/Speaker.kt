@@ -159,6 +159,8 @@ class Speaker(private val ctx: Context) {
     // ---------- 第二段提醒：兩聲一組，一直重複到通過 ----------
 
     private var looping = false
+    /** 正在第二段距離內，兩聲重複中 */
+    val nearing get() = looping
     /** 最近一次確認還在接近的時間；定位中斷就會停 */
     private var loopSeen = 0L
     private var lastPair = 0L

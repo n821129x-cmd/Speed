@@ -32,6 +32,8 @@ class Announcer private constructor(ctx: Context) {
         if (warn && Prefs.vibrate(app)) buzz()
         android.util.Log.i("SpeedCam", "ALERT ${text(a)}")
         if (mode == Prefs.SOUND_OFF) return
+        // 靠近測速點時又超速：只插一句短的，兩聲提示音才能繼續響到通過
+        if (a is Alert.Overspeed && speaker.nearing && mode == Prefs.SOUND_VOICE) { speaker.say("超速，請減速", urgent = true); return }
         speaker.chime(listOfNotNull(Chime.PASSED.takeIf { passed }, Chime.of(a)))
         // 避車彎很密（國5 約每 600 公尺一處），90 秒內只講一次，其餘用短嗶聲
         if (a is Alert.Approach && a.cam.kind == Kind.BAY) {

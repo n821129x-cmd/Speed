@@ -52,7 +52,7 @@ say "行車：以 122 km/h 接近國1南向306.1公里（限110）"
 feed -26 8 & F=$!
 sleep 6; shot 02-driving; sleep 9.5; shot 03-overspeed
 adb shell dumpsys location | grep -m2 -i "last location" | cut -c1-200 >> $LOG
-wait $F; alerts | tee -a $LOG
+wait $F; alerts | tee -a $LOG; adb logcat -d -s SpeedCam:* | grep -o "靠近提示音.*" | tee -a $LOG
 
 say "回桌面：懸浮膠囊與媒體卡片"
 adb logcat -c; adb shell input keyevent HOME; sleep 3; calm; feed -26 4 & F=$!
