@@ -170,11 +170,12 @@ say "閃退紀錄"
 adb logcat -d -b crash | grep -A12 "$P" | tee -a $LOG
 echo "本 App 閃退次數: $(adb logcat -d -b crash | grep -c "Process: $P")" | tee -a $LOG
 say "車機介面測試（同時餵 GPS）"
+adb shell am force-stop com.google.android.apps.maps      # Google 導航講話時音樂本來就不會恢復，先關掉才量得準
 adb shell am force-stop $P; adb logcat -c
 feed -26 90 & F=$!
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | grep -vE "^\s+at (org\.junit|java|android|androidx)" | cut -c1-300 | tee -a $LOG
 kill $F 2>/dev/null
-adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|卡片文字|天氣).*" | tee -a $LOG
+adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|靠近 11 秒|通過後 |卡片文字|天氣).*" | tee -a $LOG
 echo "音樂暫停期間誰佔用聲音：" | tee -a $LOG
 adb logcat -d -v time -s MediaFocusControl:I SpeedCam:I | grep -E "音樂暫停|AudioFocus" | grep -A40 -m1 "USAGE_MEDIA" | sed -E 's/^[0-9-]+ //; s/clientId=[^ ]*//; s/ +/ /g' | cut -c1-210 | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done

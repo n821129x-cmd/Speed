@@ -78,7 +78,7 @@ class Announcer private constructor(ctx: Context) {
                     Kind.BAY -> "避車彎，可能有臨時測速"
                 } + lim(a.cam.limit)
             }
-            is Alert.Near -> "前方 ${maxOf(50, (a.meters + 25) / 50 * 50)} 公尺，" + (if (a.cam.kind == Kind.SECTION) "區間測速" else "測速照相") + lim(a.cam.limit)
+            is Alert.Near -> "前方 ${maxOf(50, (a.meters + 25) / 50 * 50)} 公尺"      // 種類和速限第一次已經講過；講短一點，兩聲才能接著一直響
             is Alert.Overspeed -> "超速，目前 ${a.speed}，速限 ${a.limit}，請減速"
             is Alert.Passed -> "已通過測速點"
             is Alert.SectionEnter -> "進入區間測速，全長 " +

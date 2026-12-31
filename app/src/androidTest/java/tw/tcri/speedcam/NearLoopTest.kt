@@ -28,7 +28,7 @@ class NearLoopTest {
         Thread.sleep(4000)
         am.requestAudioFocus(music)
         val cam = Cam("n", Kind.FIXED, "測試", 0.0, 0.0, 60, null)
-        for ((mode, least) in listOf(Prefs.SOUND_BEEP to 5, Prefs.SOUND_VOICE to 2)) {
+        for ((mode, least) in listOf(Prefs.SOUND_BEEP to 5, Prefs.SOUND_VOICE to 3)) {
             Prefs.setSound(ctx, mode); got.clear()
             val an = Announcer.get(ctx)
             ins.runOnMainSync { an.play(Alert.Near(cam, 200)); an.speaker.near(true) }
