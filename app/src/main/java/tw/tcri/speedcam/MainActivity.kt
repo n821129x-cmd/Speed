@@ -53,6 +53,17 @@ class MainActivity : AppCompatActivity() {
         v<View>(R.id.imgNav).clipToOutline = true
         v<View>(R.id.cardFork).clipToOutline = true
 
+        val sets = CardStyle.values()
+        v<TabsView>(R.id.segCard).setup(sets.map { it.label } + "混搭", if (Prefs.cardMix(this)) sets.size else Prefs.cardStyle(this).ordinal) {
+            if (it < sets.size) { Prefs.setCardMix(this, false); Prefs.setCardStyle(this, sets[it]) }
+            else { CardPart.values().forEach { p -> if (!Prefs.cardChosen(this, p)) Prefs.setCardStyle(this, p, Prefs.cardStyle(this)) }; Prefs.setCardMix(this, true) }
+            showCards(); CarSession.publish(this)
+        }
+        for ((id, p) in listOf(R.id.segCardIdle to CardPart.IDLE, R.id.segCardCam to CardPart.CAM, R.id.segCardNav to CardPart.NAV))
+            v<TabsView>(id).setup(sets.map { it.label }, 0) { Prefs.setCardStyle(this, p, sets[it]); showCards(); CarSession.publish(this) }
+        for (id in listOf(R.id.imgCardIdle, R.id.imgCardCam, R.id.imgCardNav)) v<View>(id).clipToOutline = true
+        showCards()
+
         v<TabsView>(R.id.segDistance).setup(Prefs.FAR.map { if (it == 0) "自動" else "$it" }, Prefs.FAR.indexOf(Prefs.distance(this))) {
             Prefs.setDistance(this, Prefs.FAR[it]); showNotes()
         }
@@ -218,6 +229,18 @@ class MainActivity : AppCompatActivity() {
             Prefs.voiceName(this).isEmpty() -> "Google 小姐（預設）"
             else -> "自選聲音：${Prefs.voiceName(this)}"
         })
+    }
+
+    /** 車機卡片樣式：預覽圖與混搭的三排選項 */
+    private fun showCards() {
+        val mix = Prefs.cardMix(this)
+        v<View>(R.id.boxMix).visibility = if (mix) View.VISIBLE else View.GONE
+        v<TextView>(R.id.rowCardNote).text = if (mix) "三種狀況各選一種，選了車機馬上換" else "整套用同一種；選「混搭」可以三種狀況分開選"
+        for ((p, img, seg) in listOf(Triple(CardPart.IDLE, R.id.imgCardIdle, R.id.segCardIdle), Triple(CardPart.CAM, R.id.imgCardCam, R.id.segCardCam), Triple(CardPart.NAV, R.id.imgCardNav, R.id.segCardNav))) {
+            val s = Prefs.cardStyle(this, p)
+            v<ImageView>(img).setImageBitmap(ArtRenderer.sample(this, p, s))
+            v<TabsView>(seg).select(s.ordinal, notify = false)
+        }
     }
 
     /** 交流道提示用不了的時候，在行車頁說明原因，按了看解法 */

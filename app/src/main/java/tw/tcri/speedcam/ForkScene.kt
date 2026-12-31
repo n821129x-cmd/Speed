@@ -22,6 +22,17 @@ sealed class Op {
     class Box(val x: Float, val y: Float, val w: Float, val h: Float, val r: Float, val ink: Ink, val line: Int? = null, val lineW: Float = 0f) : Op()
     /** 置中的字；放不下就縮小，最小 min */
     class Label(val s: String, val cx: Float, val cy: Float, val maxW: Float, val size: Float, val min: Float, val color: Int) : Op()
+    /** 車機卡片的字：數字用該樣式的字型，中文用系統字型。cy 是數字的正中間；align 0 置中、1 靠左、2 靠右；放不下就縮小 */
+    class Num(val s: String, val x: Float, val cy: Float, val maxW: Float, val size: Float, val color: Int, val style: CardStyle, val align: Int) : Op()
+    /** 同上，後面墊一塊底色 */
+    class Chip(val s: String, val x: Float, val cy: Float, val maxW: Float, val size: Float, val color: Int, val style: CardStyle, val align: Int, val back: Int) : Op()
+    class Disc(val cx: Float, val cy: Float, val r: Float, val color: Int) : Op()
+    /** 圓弧，角度從三點鐘方向順時針，兩端圓頭 */
+    class Arc(val cx: Float, val cy: Float, val r: Float, val from: Float, val sweep: Float, val w: Float, val color: Int) : Op()
+    /** 只有框線的圓角方塊，座標是線的正中間 */
+    class Frame(val x: Float, val y: Float, val w: Float, val h: Float, val r: Float, val line: Float, val color: Int) : Op()
+    /** 導航箭頭，size 為方塊邊長 */
+    class Arrow(val x: Float, val y: Float, val size: Float, val color: Int) : Op()
     /** 白色膠囊，寬度依文字 */
     class Pill(val s: String, val cx: Float, val y: Float, val h: Float, val size: Float) : Op()
 }

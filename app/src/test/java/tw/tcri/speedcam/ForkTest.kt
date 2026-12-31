@@ -158,4 +158,24 @@ class ForkTest {
             if (o is Op.Label) assertTrue(f.id, o.cx in 0f..w.toFloat() && o.cy in 0f..h.toFloat())
         }
     }
+
+    /** 車機卡片：出口編號、地名、動作要抓對；三種樣式的每個狀況都排得出來，而且不超出畫面 */
+    @Test fun carCardStyles() {
+        fun nav(a: String, b: String) = CardModel.of(NavParser.parse(a, b)!!, 90)
+        fun three(m: CardModel) = Triple(m.exitNo, m.place, m.side)
+        assertEquals(Triple("324", "大灣", NavStep.Side.RIGHT), three(nav("800 公尺", "靠右下交流道 324 號出口 大灣 / 臺南 / 180")))
+        assertEquals(Triple("67", "幼獅", null), three(nav("1.9 公里", "67 幼獅 號出口 / 幼獅工業區")))
+        assertEquals(Triple("18", "平鎮系統", null), three(nav("4.9 公里", "18 平鎮系統 號出口 國道1號  / 新竹")))
+        assertEquals("上國道1號", nav("900 公尺", "國道1號").place)
+        assertEquals("國道1號", nav("900 公尺", "靠左 國道1號").place)
+        val cam = Cam("c", Kind.FIXED, "x", 0.0, 0.0, 110, null); val sec = cam.copy(kind = Kind.SECTION, lengthM = 8300)
+        assertEquals("一出現時是滿的", 1.0, CardModel.of(DriveState(60, cam, 520, 500)).left, 1e-9)
+        assertEquals(.4, CardModel.of(DriveState(60, cam, 200, 500)).left, 1e-9)
+        val all = listOf(CardModel.idle(null, "等待 GPS"), CardModel.idle(128, "沒有測速"), CardModel.idle(0, "已停止", dim = true), CardModel.of(DriveState(9, cam.copy(limit = null), 1000, 1000)), CardModel.of(DriveState(188, cam, 1, 500, true, 110, near = true)),
+            CardModel.of(DriveState(108, null, 0, 1, true, 90, SectionState(sec, 104.0, 100.0, 8300.0, null))), CardModel.of(DriveState(96, passed = cam)), nav("50 公尺", "靠左行駛"), nav("2.0 公里", "18 平鎮系統 號出口 國道1號  / 新竹"), nav("300 公尺", "福爾摩沙高速公路"))
+        for (st in CardStyle.values()) for (m in all) for (tick in 0..2) for (o in CardScene(m, st).build()) {
+            if (o is Op.Num) { val x0 = if (o.align == 0) o.x - o.maxW / 2 else if (o.align == 1) o.x else o.x - o.maxW; assertTrue("${st.label} ${o.s}", x0 >= 8 && x0 + o.maxW <= 312 && o.cy - o.size / 2 >= 0 && o.cy + o.size / 2 <= 322) }
+            if (o is Op.Poly) assertTrue(o.pts.all { it.isFinite() })
+        }
+    }
 }

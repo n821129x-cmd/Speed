@@ -1,6 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
     <LinearLayout style="@style/Card">
+        <TextView style="@style/Sec" android:text="車機畫面" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_car" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="卡片樣式" />
+                <TextView android:id="@+id/rowCardNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segCard" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <ImageView android:id="@+id/imgCardIdle" android:layout_width="match_parent" android:layout_height="wrap_content" android:adjustViewBounds="true" android:background="@drawable/art_tile" android:contentDescription="平常的車機畫面預覽" />
+                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:paddingTop="4dp" android:text="平常" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="10dp">
+                <ImageView android:id="@+id/imgCardCam" android:layout_width="match_parent" android:layout_height="wrap_content" android:adjustViewBounds="true" android:background="@drawable/art_tile" android:contentDescription="測速的車機畫面預覽" />
+                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:paddingTop="4dp" android:text="測速" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="10dp">
+                <ImageView android:id="@+id/imgCardNav" android:layout_width="match_parent" android:layout_height="wrap_content" android:adjustViewBounds="true" android:background="@drawable/art_tile" android:contentDescription="交流道的車機畫面預覽" />
+                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:paddingTop="4dp" android:text="交流道" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/boxMix" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp" android:text="平常" />
+            <tw.tcri.speedcam.TabsView android:id="@+id/segCardIdle" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp" android:text="測速（含超速、區間、已通過）" />
+            <tw.tcri.speedcam.TabsView android:id="@+id/segCardCam" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp" android:text="交流道（「交流道圖」開著而且路名對得上時，先顯示圖）" />
+            <tw.tcri.speedcam.TabsView android:id="@+id/segCardNav" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout style="@style/Card">
         <TextView style="@style/Sec" android:text="提醒方式" />
         <LinearLayout android:id="@+id/rowDistance" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_distance" android:importantForAccessibility="no" />

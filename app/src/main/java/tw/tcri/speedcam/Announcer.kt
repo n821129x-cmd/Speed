@@ -122,6 +122,17 @@ object Prefs {
     val NEAR = listOf(100, 200, 300, 0)
     fun nearDistance(c: Context) = sp(c).getInt("near", 200).let { if (it in NEAR) it else 200 }
     fun setNearDistance(c: Context, v: Int) = put(c, "near", v)
+    /** 車機卡片樣式：整套用同一種，或三種狀況各選一種 */
+    fun cardMix(c: Context) = sp(c).getBoolean("cardMix", false)
+    fun setCardMix(c: Context, v: Boolean) = put(c, "cardMix", v)
+    private fun style(c: Context, k: String) = CardStyle.values().firstOrNull { it.name == sp(c).getString(k, null) }
+    /** 整套時用的那一種 */
+    fun cardStyle(c: Context) = style(c, "cardStyle") ?: CardStyle.PLAIN
+    fun setCardStyle(c: Context, v: CardStyle) = sp(c).edit().putString("cardStyle", v.name).apply()
+    /** 這個狀況實際要用的樣式。混搭時還沒選過的，沿用整套的那一種 */
+    fun cardStyle(c: Context, p: CardPart) = if (cardMix(c)) style(c, "card" + p.name) ?: cardStyle(c) else cardStyle(c)
+    fun setCardStyle(c: Context, p: CardPart, v: CardStyle) = sp(c).edit().putString("card" + p.name, v.name).apply()
+    fun cardChosen(c: Context, p: CardPart) = sp(c).contains("card" + p.name)
     /** 車機框下顯示天氣 */
     fun weather(c: Context) = sp(c).getBoolean("weather", true)
     fun setWeather(c: Context, v: Boolean) = put(c, "weather", v)

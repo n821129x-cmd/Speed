@@ -65,4 +65,45 @@ class CardPicturesTest {
         Prefs.setNavVoice(ctx, voice); CarSession.publish(ctx)
         assertEquals(15, dir.listFiles()!!.size)
     }
+
+    /** 環形、路牌、道路三種樣式的每一種狀況；混搭時各狀況用各自選的樣式 */
+    @Test fun saveStyles() = ins.runOnMainSync {
+        val dir = File(ctx.filesDir, "styles").apply { deleteRecursively(); mkdirs() }
+        val cam = Cam("x", Kind.FIXED, "國道一號南向306.1公里", 0.0, 0.0, 110, null); val sec = cam.copy(kind = Kind.SECTION, limit = 90, lengthM = 8300)
+        // 左右不明時會用 Google 的箭頭圖；這裡畫一個代替
+        val icon = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).also { b -> val g = android.graphics.Canvas(b); val p = android.graphics.Paint().apply { color = -1; strokeWidth = 22f; style = android.graphics.Paint.Style.STROKE }
+            g.drawLine(60f, 150f, 60f, 80f, p); g.drawLine(60f, 85f, 120f, 30f, p) }
+        fun nav(d: String, t: String, i: Bitmap? = null) = NavBus.set(ctx, NavParser.parse(d, t), i)
+        val voice = Prefs.navVoice(ctx); Prefs.setNavVoice(ctx, false); val road = Prefs.roadPicture(ctx)
+        fun all(done: (String) -> Unit) {
+            DriveBus.running = true; DriveBus.hasFix = true; NavBus.set(ctx, null, null)
+            DriveBus.state = DriveState(98); done("0-idle")
+            DriveBus.hasFix = false; done("1-gps"); DriveBus.hasFix = true
+            DriveBus.state = DriveState(98, cam, 420, 500, false, 110); done("2-far")
+            DriveBus.state = DriveState(98, cam, 120, 500, false, 110, near = true); done("3-near")
+            DriveBus.state = DriveState(122, cam, 300, 500, true, 110); done("4-over")
+            DriveBus.state = DriveState(86, null, 0, 1, true, 90, SectionState(sec, 94.0, 5100.0, 8300.0, 84)); done("5-section")
+            DriveBus.state = DriveState(speed = 96, passed = cam); done("6-passed")
+            DriveBus.state = DriveState(speed = 92)
+            nav("800 公尺", "靠右下交流道 324 號出口 大灣 / 臺南"); done("7-exit")
+            nav("900 公尺", "國道1號", icon); done("8-ramp"); nav("250 公尺", "靠左行駛"); done("9-fork")
+            NavBus.set(ctx, null, null)
+        }
+        fun png() = java.io.ByteArrayOutputStream().also { ArtRenderer.card(ctx).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val got = HashMap<Pair<CardStyle, String>, ByteArray>()
+        try {
+            Prefs.setCardMix(ctx, false)
+            for (st in CardStyle.values()) { Prefs.setCardStyle(ctx, st); all { n -> val b = png(); got[st to n] = b; if (st != CardStyle.PLAIN) File(dir, "${st.ordinal}-$n.png").writeBytes(b) } }
+            for ((n, k) in got.keys.groupBy { it.second }) assertEquals("$n 四種樣式要不一樣", 4, k.map { got.getValue(it).contentHashCode() }.toSet().size)
+            // 混搭：平常路牌、測速環形、交流道原本
+            Prefs.setCardMix(ctx, true); Prefs.setCardStyle(ctx, CardPart.IDLE, CardStyle.SIGN); Prefs.setCardStyle(ctx, CardPart.CAM, CardStyle.RING); Prefs.setCardStyle(ctx, CardPart.NAV, CardStyle.PLAIN)
+            all { n ->
+                val want = when (n[0]) { '0', '1' -> CardStyle.SIGN; in '2'..'6' -> CardStyle.RING; else -> CardStyle.PLAIN }
+                assertArrayEquals("$n 應該是${want.label}", got.getValue(want to n), png())
+            }
+        } finally {
+            Prefs.setCardMix(ctx, false); Prefs.setCardStyle(ctx, CardStyle.PLAIN); Prefs.setNavVoice(ctx, voice); Prefs.setRoadPicture(ctx, road)
+            DriveBus.running = false; DriveBus.hasFix = false; DriveBus.state = DriveState(); CarSession.publish(ctx)
+        }
+    }
 }

@@ -448,16 +448,77 @@ object ArtRenderer {
     fun card(ctx: Context): Bitmap {
         val n = NavBus.step; val s = DriveBus.state
         val road = if (DriveBus.running && DriveBus.hasFix) Card.road(s) else null
+        val t = (android.os.SystemClock.elapsedRealtime() / 1000).toInt()
         return when {
             road != null -> fork(road, N, N, 1f).frame((frameNow() + .5f) / FRAMES)
-            n != null && Card.navFirst(s, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) s.speed else null)
-            !DriveBus.running -> speed(null, NAVY)
-            !DriveBus.hasFix -> speed(null, if (DriveBus.paused) NAVY else BLUE)
-            DriveBus.paused -> speed(s.speed, NAVY)
-            s.cam != null || s.section != null -> alert(s)
-            s.passed != null -> passed(s)
-            else -> speed(s.speed, BLUE)
+            n != null && Card.navFirst(s, n) -> navCard(ctx, Prefs.cardStyle(ctx, CardPart.NAV), n, NavBus.icon, if (DriveBus.hasFix) s.speed else null, t)
+            !DriveBus.running -> idle(ctx, null, "按 START", true, t)
+            !DriveBus.hasFix -> idle(ctx, null, "等待 GPS", DriveBus.paused, t)
+            DriveBus.paused -> idle(ctx, s.speed, "已停止", true, t)
+            s.cam != null || s.section != null || s.passed != null -> camCard(ctx, Prefs.cardStyle(ctx, CardPart.CAM), s, t)
+            else -> idle(ctx, s.speed, "沒有測速", false, t)
         }
+    }
+
+    private fun idle(ctx: Context, v: Int?, word: String, dim: Boolean, tick: Int, style: CardStyle = Prefs.cardStyle(ctx, CardPart.IDLE)) =
+        if (style == CardStyle.PLAIN) speed(v, if (dim) NAVY else BLUE) else scene(ctx, CardModel.idle(v, word, tick, dim), style)
+
+    private fun camCard(ctx: Context, style: CardStyle, s: DriveState, tick: Int) = when {
+        style != CardStyle.PLAIN -> scene(ctx, CardModel.of(s, tick), style)
+        s.cam != null || s.section != null -> alert(s)
+        else -> passed(s)
+    }
+
+    private fun navCard(ctx: Context, style: CardStyle, n: NavStep, icon: Bitmap?, v: Int?, tick: Int) =
+        if (style == CardStyle.PLAIN) nav(n, icon, v) else scene(ctx, CardModel.of(n, v, tick), style, n, icon)
+
+    /** 設定頁的預覽圖 */
+    fun sample(ctx: Context, p: CardPart, style: CardStyle): Bitmap = when (p) {
+        CardPart.IDLE -> idle(ctx, 98, "沒有測速", false, 0, style)
+        CardPart.CAM -> camCard(ctx, style, DriveState(98, Cam("p", Kind.FIXED, "", 0.0, 0.0, 110, null), 200, 500, false, 110), 0)
+        CardPart.NAV -> navCard(ctx, style, NavParser.parse("800 公尺", "靠右下交流道 18 號出口 大湳")!!, null, 92, 0)
+    }
+
+    // ---------- 環形、路牌、道路三種樣式：CardScene 排好，這裡只負責畫 ----------
+
+    private val faces = HashMap<CardStyle, Typeface>()
+    private fun face(ctx: Context, s: CardStyle) = faces.getOrPut(s) {
+        try { Typeface.createFromAsset(ctx.assets, "fonts/${s.name.lowercase(java.util.Locale.US)}.ttf") } catch (e: Exception) { BLACK }
+    }
+
+    private fun scene(ctx: Context, m: CardModel, style: CardStyle, n: NavStep? = null, icon: Bitmap? = null): Bitmap {
+        val (b, g) = canvas()
+        val f = face(ctx, style)
+        for (o in CardScene(m, style).build()) when (o) {
+            is Op.Num -> text(g, f, o.s, o.x, o.cy, o.maxW, o.size, o.color, o.align)
+            is Op.Chip -> {
+                val q = fitRuns(f, o.s, o.maxW - 24, o.size); val w = runs(f, o.s, q, 0).sumOf { it.second.measureText(it.first).toDouble() }.toFloat() + 24
+                val x = when (o.align) { 0 -> o.x - w / 2; 1 -> o.x; else -> o.x - w }; val h = q * 1.16f
+                g.drawRoundRect(RectF(x, o.cy - h / 2, x + w, o.cy + h / 2), 10f, 10f, paint(o.back))
+                text(g, f, o.s, x + 12, o.cy, o.maxW, q, o.color, 1)
+            }
+            is Op.Arrow -> if (n != null) { g.save(); g.translate(o.x, o.y); arrow(g, o.size, n, icon, o.color); g.restore() }
+            else -> op(g, o)
+        }
+        return b
+    }
+
+    /** 數字和英文用樣式自己的字型，中文用系統粗體 */
+    private fun runs(f: Typeface, s: String, size: Float, c: Int): List<Pair<String, Paint>> =
+        LATIN.findAll(s).map { r -> r.value to paint(c).apply { typeface = if (r.value[0].code < 0x2000) f else BOLD; textSize = if (r.value[0].code < 0x2000) size else size * .94f } }.toList()
+    private val LATIN = Regex("[ -~]+|[^ -~]+")
+
+    private fun fitRuns(f: Typeface, s: String, w: Float, from: Float): Float {
+        val now = runs(f, s, from, 0).sumOf { it.second.measureText(it.first).toDouble() }.toFloat()
+        return if (now <= w) from else max(16f, from * w / now)
+    }
+
+    private fun text(g: Canvas, f: Typeface, s: String, x: Float, cy: Float, w: Float, size: Float, c: Int, align: Int) {
+        val q = fitRuns(f, s, w, size); val rs = runs(f, s, q, c)
+        val tw = rs.sumOf { it.second.measureText(it.first).toDouble() }.toFloat()
+        val box = android.graphics.Rect(); paint(c).apply { typeface = f; textSize = q }.getTextBounds("0", 0, 1, box)
+        var at = when (align) { 0 -> x - tw / 2; 1 -> x; else -> x - tw }
+        for ((t, p) in rs) { p.textAlign = Paint.Align.LEFT; g.drawText(t, at, cy + box.height() / 2f, p); at += p.measureText(t) }
     }
 
     /** 畫好的道路圖與它的場景；箭頭另外疊上去 */
@@ -497,6 +558,10 @@ object ArtRenderer {
                 g.drawRoundRect(r, o.r, o.r, ink(o.ink))
                 o.line?.let { g.drawRoundRect(r, o.r, o.r, paint(it, Paint.Style.STROKE).apply { strokeWidth = o.lineW }) }
             }
+            is Op.Disc -> g.drawCircle(o.cx, o.cy, o.r, paint(o.color))
+            is Op.Arc -> g.drawArc(RectF(o.cx - o.r, o.cy - o.r, o.cx + o.r, o.cy + o.r), o.from, o.sweep, false, paint(o.color, Paint.Style.STROKE).apply { strokeWidth = o.w; strokeCap = Paint.Cap.ROUND })
+            is Op.Frame -> g.drawRoundRect(RectF(o.x, o.y, o.x + o.w, o.y + o.h), o.r, o.r, paint(o.color, Paint.Style.STROKE).apply { strokeWidth = o.line })
+            is Op.Num, is Op.Chip, is Op.Arrow -> {}                      // scene() 自己畫
             is Op.Label -> { val p = small(o.size, o.color); while (p.measureText(o.s) > o.maxW && p.textSize > o.min) p.textSize -= 1; g.centerText(o.s, o.cx, o.cy, p) }
             is Op.Pill -> {
                 val p = small(o.size, 0xFF1B2432.toInt()); val w = p.measureText(o.s) + 30

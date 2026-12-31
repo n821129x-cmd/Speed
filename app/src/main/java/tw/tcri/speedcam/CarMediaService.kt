@@ -159,7 +159,7 @@ object CarSession {
         val level = Prefs.level(ctx)
         // 交流道圖：底圖一個路口只畫一次，一秒換一格箭頭
         val key = if (road != null) "road|${road.key}|${if (road.match.result == NavMatch.Result.SAME) ArtRenderer.frameNow() else 0}|$title|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
-                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
+                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}|" + CardPart.values().joinToString("") { "${Prefs.cardStyle(ctx, it).ordinal}" }
         if (key == lastKey) return
         lastKey = key
 

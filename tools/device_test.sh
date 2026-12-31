@@ -74,6 +74,8 @@ say "示範畫面"
 demo(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; tab 1; find_tap $1; sleep 1.6; shot $2; sleep 6; }
 demo demoFixed 06-fixed; sleep 1; shot 06-fixed-near; sleep 7; adb logcat -d -s SpeedCam:* | grep -o "靠近提示音.*" | tail -1 | tee -a $LOG; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit; demo demoPass 16-passed
 tab 1; shot 10-settings
+read a b c d <<< "$(box segCard)"; adb shell input tap $((c-(c-a)/10)) $(((b+d)/2)); sleep 1; for k in "segCardIdle 5" "segCardCam 3"; do set -- $k; read a b c d <<< "$(box $1)"; adb shell input tap $((a+(c-a)*$2/8)) $(((b+d)/2)); sleep .5; done; sleep 1; shot 21-mix
+read a b c d <<< "$(box segCard)"; adb shell input tap $((a+(c-a)/10)) $(((b+d)/2)); sleep 1
 
 tab 1; find_tap demoRoad; sleep 2.5; shot 17-road-demo; sleep 3; shot 17-road-demo2; sleep 4; adb logcat -d -s SpeedCam:* | grep -o "分岔圖資.*" | tail -1 | tee -a $LOG
 say "交流道圖：沒開 Google 導航時，國2 開過大湳不可以出現"
@@ -179,5 +181,7 @@ adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|音樂變�
 echo "音樂暫停期間誰佔用聲音：" | tee -a $LOG
 adb logcat -d -v time -s MediaFocusControl:I SpeedCam:I | grep -E "音樂暫停|AudioFocus" | grep -A40 -m1 "USAGE_MEDIA" | sed -E 's/^[0-9-]+ //; s/clientId=[^ ]*//; s/ +/ /g' | cut -c1-210 | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done
+mkdir -p /tmp/styles; for f in $(adb shell run-as $P ls files/styles | tr -d '\r'); do adb exec-out run-as $P cat "files/styles/$f" > "/tmp/styles/$f"; done
+convert /tmp/styles/*.png -bordercolor '#111' -border 6 miff:- | montage - -tile 10x3 -geometry +3+3 -background '#111' $O/20-car-styles.png
 convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 5x3 -geometry +4+4 -background '#111' $O/15-car-cards.png
 exit 0
