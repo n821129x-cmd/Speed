@@ -94,7 +94,7 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
         while (size > 0 && abs(out[size - 1].toInt()) < 190) size--
         val tail = min(size, rate * 15 / 100)
         for (n in 1..tail) out[size - n] = (out[size - n] * (n - 1) / tail).toShort()
-        val hold = if (this == OVER) 450 else if (t == Tone.PIANO) 600 else (t.decay * 700).toInt()
+        val hold = if (this == NEAR) 300 else if (this == OVER) 450 else if (t == Tone.PIANO) 600 else (t.decay * 700).toInt()
         return Sound(out.copyOf(size), starts.last() * 1000 / rate + hold, rate)
     }
 

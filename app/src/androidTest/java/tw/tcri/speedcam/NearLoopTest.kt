@@ -28,7 +28,7 @@ class NearLoopTest {
         Thread.sleep(4000)
         am.requestAudioFocus(music)
         val cam = Cam("n", Kind.FIXED, "測試", 0.0, 0.0, 60, null)
-        for ((mode, least) in listOf(Prefs.SOUND_BEEP to 5, Prefs.SOUND_VOICE to 3)) {
+        for ((mode, least) in listOf(Prefs.SOUND_BEEP to 5, Prefs.SOUND_VOICE to 5)) {
             Prefs.setSound(ctx, mode); got.clear()
             val an = Announcer.get(ctx)
             ins.runOnMainSync { an.play(Alert.Near(cam, 200)); an.speaker.near(true) }
@@ -49,7 +49,7 @@ class NearLoopTest {
         for (i in 1..11) { Thread.sleep(1000); ins.runOnMainSync { Announcer.get(ctx).run { if (i % 8 == 4) play(Alert.Overspeed(80, 60)); speaker.near(true) } } }
         val m = Announcer.get(ctx).speaker.pairs
         android.util.Log.i("SpeedCam", "靠近 11 秒且超速：第一組之後又響 $m 組")
-        assertTrue("超速時只響了 $m 組", m >= 2)
+        assertTrue("超速時只響了 $m 組", m >= 4)
         ins.runOnMainSync { Announcer.get(ctx).speaker.near(false) }; got.clear(); assertEquals(AudioManager.AUDIOFOCUS_GAIN, got.poll(12, TimeUnit.SECONDS))
         // 定位中斷：3 秒沒有更新就自己停
         Prefs.setSound(ctx, Prefs.SOUND_BEEP); got.clear()

@@ -194,17 +194,17 @@ class Speaker(private val ctx: Context) {
             if (!looping) return
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - loopSeen > 3000) { stopLoop(); return }
-            // 語音或別的提示音先講完，再接著響
-            val wait = maxOf(lastPair + PAIR_EVERY_MS - now, chimeEnds - now, if (pending > 0) 150L else 0L)
+            // 固定節奏一直響，語音插在兩組中間；語音還沒講完時兩聲放輕，不蓋過語音。別的提示音則等它響完
+            val wait = maxOf(lastPair + PAIR_EVERY_MS - now, chimeEnds - now)
             if (wait > 0) { main.postDelayed(this, wait); return }
             pairs++
-            chime(listOf(Chime.NEAR))
+            chime(listOf(Chime.NEAR), if (pending > 0) .45f else 1f)
             main.postDelayed(this, PAIR_EVERY_MS)
         }
     }
 
     /** 依序播放提示音，和語音走同一個導航聲道。前一個還沒響完就排在後面；超速警告直接插隊 */
-    fun chime(list: List<Chime>) {
+    fun chime(list: List<Chime>, level: Float = 1f) {
         if (list.isEmpty()) return
         val now = android.os.SystemClock.elapsedRealtime()
         val urgent = Chime.OVER in list
@@ -221,7 +221,7 @@ class Speaker(private val ctx: Context) {
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(s.pcm.size * 2).build()
             t.write(s.pcm, 0, s.pcm.size)
-            t.setVolume(Prefs.gain(ctx))
+            t.setVolume(Prefs.gain(ctx) * level)
             t.play()
             live.add(t)
             main.postDelayed({ live.remove(t); runCatching { t.release() } }, s.ms + 1000L)
