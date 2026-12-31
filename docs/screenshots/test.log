@@ -4,23 +4,24 @@ Starting: Intent { cmp=tw.tcri.speedcam/.MainActivity }
 Status: ok
 LaunchState: COLD
 Activity: tw.tcri.speedcam/.MainActivity
-TotalTime: 4341
-WaitTime: 4381
+TotalTime: 4241
+WaitTime: 4249
 Complete
 == 滑動啟動
 第 1 次滑動，位置 47 1814 1033 1993
 已啟動
 == 行車：以 122 km/h 接近國1南向306.1公里（限110）
-      last location=Location[gps 23.166798,120.232118 hAcc=5.0 et=+1m38s103ms alt=10.0 vAcc=0.5 vel=33.90186 sAcc=0.5 bear=0.0 bAcc=30.0 {Bundle[{satellites=0, maxCn0=0, meanCn0=0}]}]
+      last location=Location[gps 23.167097,120.232187 hAcc=5.0 et=+1m31s931ms alt=10.0 vAcc=0.5 vel=33.90186 sAcc=0.5 bear=0.0 bAcc=30.0 {Bundle[{satellites=0, maxCn0=0, meanCn0=0}]}]
       last location=null
 ALERT 前方 450 公尺，測速照相，速限 110
 ALERT 超速，目前 122，速限 110，請減速
 ALERT 前方 150 公尺
+ALERT 超速，目前 122，速限 110，請減速
 ALERT 已通過測速點
-靠近提示音結束，重複 0 組
+靠近提示音結束，重複 3 組
 == 回桌面：懸浮膠囊與媒體卡片
       active=true
-      state=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=137833, actions=1029, custom actions=[Action:mName='道路：AUTO, mIcon=2131230826, mEx
+      state=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=132529, actions=1029, custom actions=[Action:mName='道路：AUTO, mIcon=2131230826, mEx
       metadata: size=5, description=超速，請減速, 國道一號 306K, null
 ALERT 超速，目前 122，速限 110，請減速
 ALERT 超速，目前 122，速限 110，請減速
@@ -32,8 +33,8 @@ ALERT 已通過測速點
 停止後前景服務數: 1
     isForeground=true foregroundId=1 types=00000008 foregrou
 == 示範畫面
-靠近提示音結束，重複 0 組
-分岔圖資 1388 個，892 毫秒
+靠近提示音結束，重複 3 組
+分岔圖資 1388 個，462 毫秒
 == 交流道圖：沒開 Google 導航時，國2 開過大湳不可以出現
 出現 0 次
 == 深色、橫式
@@ -43,17 +44,17 @@ Success
 Result: Bundle[{state=0}]
 Result: Bundle[{state=2}]
 --------- beginning of main
-12-31 01:39:35.849  7533  7533 I SpeedCam: 車機已連線
+12-31 01:56:01.749  7689  7689 I SpeedCam: 車機已連線
 Result: Bundle[{state=0}]
 懸浮權限 ignore：接上前 0、接上後 1、拔線 6 秒 1、拔線 16 秒 0、最近使用清單剩 0
 Result: Bundle[{state=0}]
 Result: Bundle[{state=2}]
 --------- beginning of main
-12-31 01:40:12.170  7729  7729 I SpeedCam: 車機已連線
+12-31 01:56:37.908  7894  7894 I SpeedCam: 車機已連線
 Result: Bundle[{state=0}]
 懸浮權限 allow：接上前 0、接上後 1、拔線 6 秒 1、拔線 16 秒 0、最近使用清單剩 0
 == 天氣
-天氣 晴 21°・降雨 0%
+天氣 晴 22°・降雨 0%
 == 閃退紀錄
 本 App 閃退次數: 0
 == 車機介面測試（同時餵 GPS）
@@ -64,12 +65,11 @@ tw.tcri.speedcam.CardPicturesTest:.
 tw.tcri.speedcam.MusicPauseTest:.
 tw.tcri.speedcam.NearLoopTest:.
 
-Time: 93.049
+Time: 91.741
 
 OK (6 tests)
 
 
-天氣 晴 21°・降雨 0%
 暫停中顯示的時速：[122]，提醒次數：0
 卡片文字 0-未開始｜按 START 開始｜ 
 卡片文字 1-暫停｜提醒已停止｜多雲 24°・降雨 30%
@@ -86,29 +86,29 @@ OK (6 tests)
 卡片文字 C-交流道圖｜前方交流道｜國道2號
 卡片文字 D-與Google一致｜靠右 下交流道｜國道2號
 卡片文字 E-與Google不同｜和 Google 不同，看路標｜國道2號
-音樂暫停 5750 毫秒後恢復（聲音模式 0）
-音樂暫停 1748 毫秒後恢復（聲音模式 1）
+音樂暫停 5754 毫秒後恢復（聲音模式 0）
+音樂暫停 1749 毫秒後恢復（聲音模式 1）
 靠近 11 秒：第一組之後又響 5 組（聲音模式 1）
-通過後 2196 毫秒音樂恢復（聲音模式 1）
+通過後 2195 毫秒音樂恢復（聲音模式 1）
 靠近 11 秒：第一組之後又響 5 組（聲音模式 0）
-通過後 3839 毫秒音樂恢復（聲音模式 0）
-靠近 11 秒且超速：第一組之後又響 4 組
+通過後 3351 毫秒音樂恢復（聲音模式 0）
+靠近 11 秒且超速：第一組之後又響 5 組
 音樂暫停期間誰佔用聲音：
-01:41:03.777 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
-01:41:03.779 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-01:41:09.543 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
-01:41:09.544 I/SpeedCam( 7908): 音樂暫停 5750 毫秒後恢復（聲音模式 0）
-01:41:09.545 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-01:41:11.296 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
-01:41:11.297 I/SpeedCam( 7908): 音樂暫停 1748 毫秒後恢復（聲音模式 1）
-01:41:14.300 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
-01:41:18.304 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
-01:41:18.305 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-01:41:31.517 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
-01:41:34.020 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-01:41:48.889 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
-01:41:51.391 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-01:42:03.314 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
-01:42:03.315 I/MediaFocusControl( 517): requestAudioFocus() from uid/pid 10192/7908 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-01:42:07.929 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
-01:42:07.930 I/MediaFocusControl( 517): abandonAudioFocus() from uid/pid 10192/7908 
+01:57:28.684 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
+01:57:28.686 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+01:57:34.450 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
+01:57:34.451 I/SpeedCam( 8077): 音樂暫停 5754 毫秒後恢復（聲音模式 0）
+01:57:34.451 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+01:57:36.205 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
+01:57:36.205 I/SpeedCam( 8077): 音樂暫停 1749 毫秒後恢復（聲音模式 1）
+01:57:39.208 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
+01:57:43.212 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
+01:57:43.214 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+01:57:56.423 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
+01:57:58.926 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+01:58:13.297 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
+01:58:15.800 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+01:58:27.719 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
+01:58:27.720 I/MediaFocusControl( 522): requestAudioFocus() from uid/pid 10192/8077 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+01:58:32.331 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
+01:58:32.332 I/MediaFocusControl( 522): abandonAudioFocus() from uid/pid 10192/8077 
