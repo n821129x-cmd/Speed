@@ -120,14 +120,18 @@ class Speaker(private val ctx: Context) {
         false
     }
 
-    // ---------- 音訊焦點：播報時音樂自動暫停，講完自動恢復 ----------
+    // ---------- 音訊焦點：播報時音樂暫停或變小聲（設定可選），講完自動恢復 ----------
 
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
     private var pending = 0
     private var held = false
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        .setAudioAttributes(attrs).build()
+    private fun request(gain: Int) = AudioFocusRequest.Builder(gain).setAudioAttributes(attrs).build()
+    private val pauseMusic = request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+    /** 音樂照放，由系統調小聲，講完調回來 */
+    private val duckMusic = request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+    /** 這一次用的是哪一種；中途改設定時，還的要是同一個 */
+    private var focus = pauseMusic
     private val release = Runnable {
         if (pending <= 0 && held && !looping) { audio.abandonAudioFocusRequest(focus); held = false }
     }
@@ -135,7 +139,10 @@ class Speaker(private val ctx: Context) {
     /** 提示音與語音開始前呼叫；沒有語音時，ms 毫秒後自動釋放 */
     private fun holdMusic(ms: Long) {
         main.removeCallbacks(release)
-        if (!held) held = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!held) {
+            focus = if (Prefs.duck(ctx)) duckMusic else pauseMusic
+            held = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
         main.postDelayed(release, ms)
     }
 

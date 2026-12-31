@@ -98,4 +98,36 @@ class NavParserTest {
         }
         assertTrue("在上面 $hit/$up", hit >= up * 0.97); assertTrue("誤判 $wrong/$flat", wrong <= flat * 0.03)
     }
+
+    /** 重播真實導航，把「在高架上只寫路名」的出口也找出來；回傳 提醒時的內容 */
+    private fun prompts(name: String): List<String> {
+        val net = RoadNet(java.io.File("src/main/assets/express.txt").readText()); val dir = "src/test/resources/nav/$name"
+        val nav = java.io.File("$dir.nav.txt").readLines().mapNotNull { Regex("(\\d+)-(\\d+) (\\d+):(\\d+):(\\d+) 標題=(.*?)｜內文=(.*?)｜").find(it)?.groupValues }.map { g ->
+            java.time.LocalDateTime.of(2026, g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt()).toEpochSecond(java.time.ZoneOffset.UTC) to NavParser.parse(g[6], g[7]) }
+        val track = java.io.File("$dir.track.txt").readLines().map { l -> l.split(' ').map { it.toDouble() } }
+        val sense = RoadSense(); val road = NavRoad(); val voice = NavAnnouncer(); var k = 0; val out = ArrayList<String>()
+        for ((i, p) in track.withIndex()) {
+            val on = if (sense.bySpeed) null else sense.on
+            while (k < nav.size && nav[k].first <= p[0].toLong()) { val n = nav[k++].second; road.next(n, on); n?.let { voice.next(road.real(it, on)) }?.let { out.add("${sense.on.label}｜$it") } }
+            val q = track[minOf(i + 1, track.size - 1)]
+            sense.update(Fix(p[0].toLong() * 1000, p[1], p[2], p[3], Geo.bearing(p[1], p[2], q[1], q[2])), net, road.on)
+        }
+        return out
+    }
+
+    @Test fun exitsWithRoadNameOnly() {
+        val a = prompts("taipei-jianguo"); val b = prompts("daxi-tai66"); val c = prompts("bade-guodao2")
+        assertTrue("從高架下辛亥路要提醒 $a", a.any { it.endsWith("前方 2 公里，下交流道，辛亥路二段") } && a.any { it.endsWith("｜下交流道，辛亥路二段") })
+        assertTrue("下去之後的路口不算交流道 $b", b.none { "新屋" in it || "青年路" in it } && b.any { "幼獅" in it })
+        assertTrue("平面道路不可以說下交流道 $c", c.none { "下交流道" in it })
+    }
+
+    @Test fun pickOtherFieldsWhenTitleIsEmpty() {
+        assertEquals("700 公尺" to "國道1號", NavParser.pick("700 公尺", "國道1號", emptyList()))
+        // Android 17 實際案例：只剩抵達時間
+        assertNull(NavParser.pick(null, null, listOf("22 分鐘 · 18 公里 · 預計到達時間：下午10:05 (GMT+8)")))
+        assertNull(NavParser.pick("", " ", listOf(null, "")))
+        assertEquals("700 公尺" to "靠右下交流道", NavParser.pick(null, null, listOf("靠右下交流道", "700 公尺", "22 分鐘")))
+        assertEquals(null to "正在重新規劃路線…", NavParser.pick("", "正在重新規劃路線…", emptyList()))
+    }
 }

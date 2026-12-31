@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
         v<TabsView>(R.id.segForkNear).setup(Prefs.FORK_NEAR.map { "$it" }, Prefs.FORK_NEAR.indexOf(Prefs.forkNear(this))) { Prefs.setForkNear(this, Prefs.FORK_NEAR[it]) }
         bindSwitch(R.id.rowWeather, R.id.swWeather, Prefs.weather(this)) { Prefs.setWeather(this, it); CarSession.publish(this) }
         v<TabsView>(R.id.segSound).setup(listOf("語音", "提示音", "靜音"), Prefs.sound(this)) { Prefs.setSound(this, it); showNotes(); CarSession.publish(this) }
+        v<TabsView>(R.id.segMusic).setup(listOf("暫停", "變小聲"), if (Prefs.duck(this)) 1 else 0) { Prefs.setDuck(this, it == 1); showNotes() }
         v<TabsView>(R.id.segTone).setup(Tone.values().map { it.label }, Prefs.tone(this).ordinal) {
             Prefs.setTone(this, it); Announcer.get(this).speaker.run { warm(); chime(listOf(Chime.APPROACH)) }      // 選了就試聽
         }
@@ -182,16 +183,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun showNotes() {
         fun note(id: Int, t: String) { v<TextView>(id).text = t }
-        v<View>(R.id.tvNavHint).visibility = if (NavListener.enabled(this) || v<View>(R.id.cardFork).visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        navHint(v<View>(R.id.cardFork).visibility == View.VISIBLE)
         val d = Prefs.distance(this)
         note(R.id.rowDistanceNote, if (d == 0) "依車速調整：時速 60 約 480 公尺，100 約 800 公尺" else "前方 $d 公尺開始提醒")
         val near = Prefs.nearDistance(this)
-        note(R.id.rowNearNote, if (near == 0) "已關閉，只提醒一次" else "剩 $near 公尺起響兩聲，一直重複到通過；音樂會暫停到通過")
-        note(R.id.rowSoundNote, listOf("提示音加語音，播報時音樂自動暫停", "只有提示音：第一次一聲，靠近時兩聲重複到通過", "完全不出聲，只看畫面")[Prefs.sound(this)])
+        note(R.id.rowNearNote, if (near == 0) "已關閉，只提醒一次" else "剩 $near 公尺起響兩聲，一直重複到通過")
+        note(R.id.rowSoundNote, listOf("提示音加語音", "只有提示音：第一次一聲，靠近時兩聲重複到通過", "完全不出聲，只看畫面")[Prefs.sound(this)])
+        note(R.id.rowMusicNote, if (Prefs.duck(this)) "音樂不停，提醒時變小聲，講完恢復；靠近測速點時一路小聲到通過" else "提醒時音樂暫停，講完接著放；靠近測速點時一路暫停到通過")
         val pic = Prefs.roadPicture(this)
         note(R.id.rowRoadNote, if (pic) "Google 導航要你上、下交流道，或在高架上靠左靠右時，畫出前面的路和路名" else "依 Google 導航顯示箭頭和出口名稱")
         v<View>(R.id.boxFork).visibility = if (pic) View.VISIBLE else View.GONE
-        note(R.id.rowNavNote, if (NavListener.enabled(this)) "已允許，Google 地圖導航時自動顯示" else "未允許，按這裡開啟「測速提醒」的通知存取")
+        note(R.id.rowNavNote, when {
+            !NavListener.enabled(this) -> "未允許，按這裡開啟「測速提醒」的通知存取"
+            NavBus.blind -> "Google 正在導航，但讀不到路名和距離，按這裡看解法"
+            NavBus.latest != null -> "讀得到，目前是：${Texts.navTitle(NavBus.latest!!)}"
+            else -> "已允許，等 Google 地圖開始導航"
+        })
         v<SwitchCompat>(R.id.swOverlay).isChecked = Prefs.island(this)      // 可能剛從膠囊上關掉
         note(R.id.rowOverlayNote, when {
             !Prefs.island(this) -> "已關閉"
@@ -211,6 +218,13 @@ class MainActivity : AppCompatActivity() {
             Prefs.voiceName(this).isEmpty() -> "Google 小姐（預設）"
             else -> "自選聲音：${Prefs.voiceName(this)}"
         })
+    }
+
+    /** 交流道提示用不了的時候，在行車頁說明原因，按了看解法 */
+    private fun navHint(hide: Boolean) = v<TextView>(R.id.tvNavHint).run {
+        val off = !NavListener.enabled(this@MainActivity)
+        visibility = if (hide || !(off || NavBus.blind)) View.GONE else View.VISIBLE
+        text = if (off) "交流道提示還沒開啟，按這裡允許讀取 Google 地圖導航" else "Google 正在導航，但讀不到路名和距離，按這裡看解法"
     }
 
     private fun showPage(i: Int) {
@@ -273,7 +287,7 @@ class MainActivity : AppCompatActivity() {
         v<TabsView>(R.id.segSound).select(Prefs.sound(this), notify = false)
         v<TextView>(R.id.tvStatus).apply { if (text.toString() != status) text = status }
         // 其餘內容沒變就不重畫，停車或定速時省電
-        val key = listOf(s, nav, NavBus.icon, fix, running, DriveBus.paused, road?.key, road?.left, road?.note, Prefs.level(this), CarLink.connected, System.currentTimeMillis() < demoUntil)
+        val key = listOf(s, nav, NavBus.icon, fix, running, DriveBus.paused, road?.key, road?.left, road?.note, Prefs.level(this), CarLink.connected, NavBus.blind, System.currentTimeMillis() < demoUntil)
         if (key == shown) return
         shown = key
         v<GaugeView>(R.id.gauge).set(s.speed, s.limit, s.over, fix)
@@ -289,12 +303,12 @@ class MainActivity : AppCompatActivity() {
         v<View>(R.id.cardFork).visibility = if (road == null) View.GONE else View.VISIBLE
         val tall = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         v<View>(R.id.gauge).visibility = if (road != null && tall) View.GONE else View.VISIBLE
-        v<View>(R.id.tvNavHint).visibility = if (road != null || NavListener.enabled(this)) View.GONE else View.VISIBLE
+        navHint(road != null)
         if (road != null) {
             v<TextView>(R.id.tvForkLeft).text = Texts.distance((road.left + 5) / 10 * 10)
             v<TextView>(R.id.tvForkSpeed).text = if (fix) "${s.speed} km/h" else "--"
             v<TextView>(R.id.tvForkNote).text = road.note
-            v<ImageView>(R.id.imgFork).setImageBitmap(ArtRenderer.fork(road, 360, 440, resources.displayMetrics.density.coerceAtMost(3f)))
+            v<ForkView>(R.id.imgFork).show(road)
         }
         v<View>(R.id.cardNav).visibility = if (nav == null || road != null) View.GONE else View.VISIBLE
         if (nav != null) {
@@ -442,6 +456,14 @@ class MainActivity : AppCompatActivity() {
 
     /** 自行安裝的 App 在 Android 13 以上，要先解除「受限制的設定」才能開通知存取 */
     private fun askNavAccess() {
+        if (NavListener.enabled(this) && NavBus.blind) {
+            AlertDialog.Builder(this).setTitle("讀不到 Google 導航")
+                .setMessage("Android 16 以後，有些手機的 Google 地圖改用「即時更新」顯示導航，其他 App 拿不到路名和距離，交流道就不會提示。\n\n把它關掉就能讀：\n1. 按「前往設定」，進入 Google 地圖的通知設定\n2. 關掉「即時更新」或「即時通知」（Live updates）\n3.「允許通知」要留著\n4. 結束導航，再重新開始一次\n\n找不到這個開關的話，請把「通知紀錄」分享出來查原因。")
+                .setPositiveButton("前往設定") { _, _ -> open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, NavListener.MAPS)) }
+                .setNeutralButton("通知紀錄") { _, _ -> showLog() }
+                .setNegativeButton("取消", null).show()
+            return
+        }
         if (NavListener.enabled(this)) { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return }
         AlertDialog.Builder(this).setTitle("開啟「走哪條」")
             .setMessage("1. 按「前往開啟」，找到「測速提醒」並允許\n\n2. 如果出現「受限制的設定」：回來按「解除限制」，點右上角 ⋮ →「允許受限制的設定」，再做一次步驟 1\n\n只會讀取 Google 地圖的導航通知。")

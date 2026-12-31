@@ -47,8 +47,9 @@ class HeadingFilter {
             course = Geo.bearing(lat, lon, la, lo)
             lat = la; lon = lo; at = timeMs
         }
-        if (kmh <= 12) return null
+        if (kmh <= 4) return null
         val c = course
+        if (kmh <= 12) return c          // 塞車慢慢走：GPS 方位不可靠，只信實際移動的軌跡
         return if (gps != null && (c == null || Geo.angleDiff(gps, c) <= 45)) gps else c
     }
 }

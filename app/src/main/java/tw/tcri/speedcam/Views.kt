@@ -449,7 +449,7 @@ object ArtRenderer {
         val n = NavBus.step; val s = DriveBus.state
         val road = if (DriveBus.running && DriveBus.hasFix) Card.road(s) else null
         return when {
-            road != null -> fork(road, N, N, 1f)
+            road != null -> fork(road, N, N, 1f).frame((frameNow() + .5f) / FRAMES)
             n != null && Card.navFirst(s, n) -> nav(n, NavBus.icon, if (DriveBus.hasFix) s.speed else null)
             !DriveBus.running -> speed(null, NAVY)
             !DriveBus.hasFix -> speed(null, if (DriveBus.paused) NAVY else BLUE)
@@ -460,16 +460,29 @@ object ArtRenderer {
         }
     }
 
-    private val forkCache = LinkedHashMap<String, Bitmap>()
+    /** 畫好的道路圖與它的場景；箭頭另外疊上去 */
+    class ForkArt(val scene: ForkScene, val base: Bitmap, val scale: Float) {
+        /** 把跑到 p（0～1）的箭頭畫在 g 上，座標為設計尺寸 */
+        fun arrows(g: Canvas, p: Float) { for (o in scene.arrows(p)) op(g, o) }
+        /** 車機用：底圖加上這一格的箭頭 */
+        fun frame(p: Float): Bitmap = if (!scene.moving) base else base.copy(Bitmap.Config.ARGB_8888, true).also { b -> val g = Canvas(b); g.scale(scale, scale); arrows(g, p) }
+    }
 
-    /** 前方道路圖。w、h 為設計尺寸，scale 為輸出倍率；同一個分岔只畫一次 */
-    fun fork(r: RoadPic, w: Int, h: Int, scale: Float): Bitmap = forkCache.getOrPut("${r.key}|$w|$h|$scale") {
+    /** 車機一秒換一格，五格跑完一趟；手機上是連續的 */
+    const val FRAMES = 5
+    fun frameNow() = (android.os.SystemClock.elapsedRealtime() / 1000 % FRAMES).toInt()
+
+    private val forkCache = LinkedHashMap<String, ForkArt>()
+
+    /** 前方道路圖。w、h 為設計尺寸，scale 為輸出倍率；底圖同一個路口只畫一次 */
+    fun fork(r: RoadPic, w: Int, h: Int, scale: Float): ForkArt = forkCache.getOrPut("${r.key}|$w|$h|$scale") {
         while (forkCache.size >= 6) forkCache.remove(forkCache.keys.first())
         val same = r.match.result == NavMatch.Result.SAME; val diff = r.match.result == NavMatch.Result.DIFFERENT
         val b = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
         val g = Canvas(b); g.scale(scale, scale)
-        for (o in ForkScene(r.fork, w, h, if (same) r.match.branch else -1, if (diff) "和 Google 不同，看路標" else null, ForkScene.RED).build()) op(g, o)
-        b
+        val scene = ForkScene(r.fork, w, h, if (same) r.match.branch else -1, if (diff) "和 Google 不同，看路標" else null, ForkScene.RED)
+        for (o in scene.build()) op(g, o)
+        ForkArt(scene, b, scale)
     }
 
     private fun ink(i: Ink) = paint(if (i.solid) i.stops[0].second else Color.BLACK).apply {
@@ -614,4 +627,27 @@ object ArtRenderer {
     fun appIcon(ctx: Context): Bitmap = Bitmap.createBitmap(N, N, Bitmap.Config.ARGB_8888).also {
         ContextCompat.getDrawable(ctx, R.mipmap.ic_launcher)?.run { setBounds(0, 0, N, N); draw(Canvas(it)) }
     }
+}
+
+/** 手機上的前方道路圖：底圖不變，只有箭頭一直往要走的方向跑。看不到時不動，省電 */
+class ForkView(c: Context, a: AttributeSet?) : androidx.appcompat.widget.AppCompatImageView(c, a) {
+    private var art: ArtRenderer.ForkArt? = null
+
+    fun show(r: RoadPic) {
+        val n = ArtRenderer.fork(r, 360, 440, resources.displayMetrics.density.coerceAtMost(3f))
+        if (n !== art) { art = n; setImageBitmap(n.base) }
+    }
+
+    override fun onDraw(g: Canvas) {
+        super.onDraw(g)
+        val k = art ?: return
+        if (!k.scene.moving) return
+        g.save()
+        g.scale(width / 360f, width / 360f)
+        k.arrows(g, android.os.SystemClock.uptimeMillis() % LAP_MS / LAP_MS.toFloat())
+        g.restore()
+        if (isShown) postInvalidateDelayed(40)
+    }
+
+    private companion object { const val LAP_MS = 1900L }
 }

@@ -35,6 +35,13 @@ class NavListener : NotificationListenerService() {
         val n = sbn.notification ?: return
         val live = DriveBus.running
         val x = n.extras
+        val (step, nav) = read(n)
+        if (nav && step == null) {           // 正在導航，但拿不到路名與距離
+            activeKey = sbn.key
+            if (live) NavLog.add(this, "（讀不到）", fields(n), null)
+            main.post { NavBus.blind(applicationContext) }
+            return
+        }
         if (n.flags and Notification.FLAG_ONGOING_EVENT == 0 || (n.category != null && n.category != Notification.CATEGORY_NAVIGATION)) {
             // 不是導航指示；留下紀錄，方便日後 Google 改格式時查原因
             if (live) NavLog.add(this, "（略過）" + x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT)?.toString(), "類別=${n.category}")
@@ -43,13 +50,32 @@ class NavListener : NotificationListenerService() {
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString()
         if (live) NavLog.add(this, title, text, x.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
-        val step = NavParser.parse(title, text, NavBus.wasUp) ?: return
+        if (step == null) return
         val icon = if (!live) null else try { n.getLargeIcon()?.loadDrawable(this)?.let { d ->
             Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, 160, 160); d.draw(Canvas(it)) }
         } } catch (e: Exception) { null }
         activeKey = sbn.key
         main.post { NavBus.set(applicationContext, step, icon) }
     }
+
+    /** 讀出下一步；第二個值＝這是不是導航中的通知 */
+    private fun read(n: Notification): Pair<NavStep?, Boolean> {
+        val x = n.extras
+        fun s(k: String) = try { x.getCharSequence(k)?.toString() } catch (_: Exception) { null }
+        val sub = s(Notification.EXTRA_SUB_TEXT)
+        val nav = n.flags and Notification.FLAG_ONGOING_EVENT != 0 &&
+                (n.category == Notification.CATEGORY_NAVIGATION || n.group?.contains("navigation") == true || (sub != null && NavParser.isEta(sub)))
+        val lines = try { x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it?.toString() } } catch (_: Exception) { null }.orEmpty()
+        val p = NavParser.pick(s(Notification.EXTRA_TITLE), s(Notification.EXTRA_BIG_TEXT) ?: s(Notification.EXTRA_TEXT),
+            if (nav) listOf(s(Notification.EXTRA_TITLE_BIG), s("android.shortCriticalText"), s(Notification.EXTRA_INFO_TEXT), s(Notification.EXTRA_SUMMARY_TEXT)) + lines + n.tickerText?.toString() else emptyList())
+            ?: return null to nav
+        return NavParser.parse(p.first, p.second, NavBus.wasUp) to nav
+    }
+
+    /** 讀不到時，記下通知裡到底有哪些文字欄位，方便查原因 */
+    private fun fields(n: Notification): String = try {
+        n.extras.keySet().mapNotNull { k -> @Suppress("DEPRECATION") (n.extras.get(k) as? CharSequence)?.let { "${k.removePrefix("android.")}=$it" } }.joinToString("；").ifEmpty { "沒有文字" } + "；類別=${n.category}"
+    } catch (_: Exception) { "" }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != MAPS || sbn.key != activeKey) return
@@ -73,11 +99,34 @@ object NavBus {
     private var last: NavStep? = null
     private var pic: Bitmap? = null
     /** 還沒開始提醒時一律當作沒有導航；一啟動就接上最近的一步 */
-    val step get() = if (DriveBus.running) last else null
+    val step get() = if (DriveBus.running) last?.let { road.real(it, sense) } else null
+    /** Google 正在導航，但通知裡沒有路名與距離（Android 16 以後的「即時更新」）。從什麼時候開始 */
+    private var blindSince = 0L
+    /** 持續 10 秒以上才算，剛開始導航時會短暫沒有內容 */
+    val blind get() = blindSince != 0L && android.os.SystemClock.elapsedRealtime() - blindSince >= 10_000
+
+    /** 交流道提示用不了的原因，寫在車機第二行；只在開始後與發生後兩分鐘內顯示，之後把位置還給天氣 */
+    fun hint(ctx: Context): String? {
+        if (!DriveBus.running) return null
+        val t = android.os.SystemClock.elapsedRealtime()
+        if (blind && t - blindSince < 130_000) return "讀不到 Google 導航，看手機"
+        if (t - DriveBus.startedAt < 120_000 && !NavListener.enabled(ctx)) return "交流道提示沒開，看手機"
+        return null
+    }
+    /** 最近讀到的內容，給設定頁顯示 */
+    val latest get() = last
+
+    fun blind(ctx: Context) {
+        if (blindSince == 0L) blindSince = android.os.SystemClock.elapsedRealtime()
+        if (last != null) set(ctx, null, null, blind = true)
+        else { DriveBus.notifyChanged(); CarSession.publish(ctx) }
+    }
     val icon get() = if (DriveBus.running) pic else null
     private val voice = NavAnnouncer()
     private val road = NavRoad()
     private var at = 0L
+    /** GPS 判斷的位置；只靠時速猜的不算 */
+    private val sense get() = DriveBus.state.let { if (it.on == RoadSense.On.EXPRESS && !it.sure) null else it.on }
     /** 這則通知是幾秒前收到的 */
     fun age() = (android.os.SystemClock.elapsedRealtime() - at) / 1000
     val rerouting get() = step?.raw?.contains("重新規劃") == true
@@ -86,12 +135,13 @@ object NavBus {
     /** 上一個不同的步驟還在國道或高架上。通知執行緒會讀 */
     @Volatile var wasUp = false; private set
 
-    fun set(ctx: Context, s: NavStep?, i: Bitmap?) {
+    fun set(ctx: Context, s: NavStep?, i: Bitmap?, blind: Boolean = false) {
+        if (!blind) blindSince = 0L
+        road.next(s, sense)
         last = s; pic = i; at = android.os.SystemClock.elapsedRealtime()
-        road.next(s)
         if (s == null || s.action == NavStep.Action.TURN) wasUp = false else if (road.up) wasUp = true
         if (!DriveBus.running) return
-        if (s != null) voice.next(s)?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused && DriveBus.road?.match?.result != NavMatch.Result.DIFFERENT) Announcer.get(ctx).nav(it) }
+        step?.let { voice.next(it) }?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused && DriveBus.road?.match?.result != NavMatch.Result.DIFFERENT) Announcer.get(ctx).nav(it) }
         DriveBus.notifyChanged()
         CarSession.publish(ctx)
     }

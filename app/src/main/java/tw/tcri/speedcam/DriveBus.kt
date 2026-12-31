@@ -3,6 +3,8 @@ package tw.tcri.speedcam
 /** 服務與畫面之間的狀態。只在主執行緒使用。 */
 object DriveBus {
     @Volatile var running = false       // 通知執行緒會讀
+    /** 開始提醒的時間（elapsedRealtime） */
+    var startedAt = 0L
     /** 提醒暫停：GPS 照跑、只顯示時速，不提醒也不出聲 */
     var paused = false
     /** 主畫面正在前景 */

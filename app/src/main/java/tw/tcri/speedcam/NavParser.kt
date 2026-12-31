@@ -8,7 +8,9 @@ data class NavStep(
     val place: String,
     val raw: String,
     /** 已經在國道或高架上（例如系統交流道轉接），此時說「接」而不是「上」 */
-    val fromUp: Boolean = false
+    val fromUp: Boolean = false,
+    /** Google 只寫路名、沒寫出口，因為人在國道或高架上而推得是要下去 */
+    val guess: Boolean = false
 ) {
     enum class Action(val label: String) {
         EXIT("下交流道"), RAMP("走匝道"), FORK(""), TURN(""), OTHER("")
@@ -81,6 +83,23 @@ object NavParser {
         }
     }
 
+    /** 剩餘時間、抵達時間那一類，不是路線指示 */
+    private val ETA = Regex("分鐘|小時|預計|\\d:\\d\\d|\\bmin\\b|\\bhr\\b|\\bETA\\b|arriv", RegexOption.IGNORE_CASE)
+    fun isEta(s: String) = ETA.containsMatchIn(s)
+
+    /**
+     * 從通知的各個欄位挑出標題與內文。一般放在標題與內文；Android 16 以後 Google 改用「即時更新」，
+     * 有些版本那兩欄是空的，改從其他欄位找，但不拿剩餘時間、抵達時間來充數。都沒有就回傳 null。
+     */
+    fun pick(title: String?, text: String?, others: List<String?>): Pair<String?, String?>? {
+        fun ok(s: String?) = !s.isNullOrBlank() && !isEta(s)
+        if (ok(title) || ok(text)) return (if (ok(title)) title else null) to (if (ok(text)) text else null)
+        val r = others.filter { ok(it) }.map { it!!.trim() }.distinct()
+        if (r.isEmpty()) return null
+        val d = r.firstOrNull { (DIST.find(it)?.range?.first ?: 99) <= 4 }
+        return d to r.filter { it != d }.joinToString("，").ifEmpty { null }
+    }
+
     fun distance(text: String): Int? {
         val m = DIST.find(text) ?: return null
         val v = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
@@ -134,6 +153,32 @@ object NavParser {
 
 /** 由導航的連續步驟推得目前在國道／高架上還是平面。看不出來就回傳 null，不猜 */
 class NavRoad {
+    /** 剛下交流道，接下來的路名是匝道盡頭要走的路，不是下一個出口 */
+    private var left = false
+    private var now: NavStep? = null
+
+    /**
+     * 人在國道、快速道路、高架上時，Google 有些出口只寫路名（實際錄到「2.4 公里｜辛亥路二段」「230 公尺｜新屋」），
+     * 沒有「出口」兩個字。這時下一步一定是要下去，當成下交流道提醒。
+     */
+    fun real(s: NavStep, on: RoadSense.On?): NavStep {
+        if (on != RoadSense.On.EXPRESS || left || (s.meters ?: 0) <= 0 || s.raw.startsWith("前往") || s.raw.contains("重新規劃") || s.raw.contains("目的地")) return s
+        if (s.action != NavStep.Action.OTHER || NavStep.CONTINUE.containsMatchIn(s.raw) || NavParser.upTarget(s.raw) != null || s.raw.contains("圓環")) return s
+        return s.copy(action = NavStep.Action.EXIT, place = s.raw.split('/').joinToString("、") { it.trim() }, guess = true)
+    }
+
+    /** sense：GPS 判斷目前在上面還是平面 */
+    fun next(s: NavStep?, sense: RoadSense.On?) {
+        val p = now
+        if (s == null) left = false
+        else if (p != null && s.raw != p.raw && !s.raw.contains("重新規劃")) {
+            if (real(p, sense).action == NavStep.Action.EXIT) left = true
+            if (NavStep.CONTINUE.containsMatchIn(s.raw) || NavParser.upTarget(s.raw) != null || NavParser.EXIT_NO.containsMatchIn(s.raw) || sense == RoadSense.On.GROUND) left = false
+        }
+        now = s
+        next(s)
+    }
+
     var on: RoadSense.On? = null; private set
     val up get() = on == RoadSense.On.EXPRESS
 

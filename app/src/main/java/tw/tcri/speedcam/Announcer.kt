@@ -112,6 +112,9 @@ object Prefs {
     fun tone(c: Context) = Tone.values().firstOrNull { it.name == sp(c).getString("toneName", null) } ?: Tone.PIANO2
     fun setTone(c: Context, v: Int) = sp(c).edit().putString("toneName", Tone.values()[v].name).apply()
     fun gain(c: Context) = floatArrayOf(0.15f, 0.4f, 1f)[volume(c)]
+    /** 播報時的音樂：false = 暫停（原本），true = 變小聲繼續放 */
+    fun duck(c: Context) = sp(c).getBoolean("duck", false)
+    fun setDuck(c: Context, v: Boolean) = put(c, "duck", v)
     /** 第一段：提前幾公尺提醒，0 = 依車速 */
     val FAR = listOf(500, 800, 1000, 0)
     fun distance(c: Context) = sp(c).getInt("distance", 500).let { if (it in FAR) it else 500 }

@@ -46,6 +46,8 @@ data class DriveState(
     val passed: Cam? = null,
     /** 自動判斷目前在國道還是平面；null = 尚無線形資料 */
     val on: RoadSense.On? = null,
+    /** 確定在國道、快速道路或高架上（走過匝道、位置明顯、導航寫明，或高速開了一陣子），不只是靠時速猜 */
+    val sure: Boolean = false,
     /** 已進入第二段距離：提示音重複響到通過 */
     val near: Boolean = false
 )
@@ -66,6 +68,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         private const val ENTER_RADIUS_M = 45.0
         const val PASSED_SHOW_MS = 4_000L
         private const val HOLD_MS = 3_000L
+        private const val ALONG_MS = 3_000L
         /** 首次出現時，容許偏離車頭方向的橫向距離：45 公尺＋距離的 6% */
         private const val SIDE_A = 45.0
         private const val SIDE_B = 0.06
@@ -93,6 +96,13 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
 
     /** 國道與快速道路線形；null = 尚未載入 */
     var net: RoadNet? = null
+    /** 每支測速點來車方向的道路線形；null = 尚未載入，只看車頭方向 */
+    var roads: Approach? = null
+    /** 停紅燈時 GPS 沒有方向，沿用停下來之前的方向，已經顯示的測速點才不會消失 */
+    private var held: Fix? = null
+    /** 沿路還有幾公尺；短暫對不上線形時，用上一次的距離扣掉已走的路 */
+    private class Along(var left: Double, var at: Long)
+    private val along = HashMap<String, Along>()
     /** Google 導航文字推得的位置；null = 沒導航或看不出來 */
     var nav: RoadSense.On? = null
     private val sense = RoadSense()
@@ -121,7 +131,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         alerted.clear(); prevStartDist.clear(); nearDone.clear(); firstAt.clear()
         sec = null; last = null; overActive = false
         ahead = null; passed = null; sense.reset(); onNet.clear()
-        tracks.clear(); shown = null
+        tracks.clear(); shown = null; held = null; along.clear()
     }
 
     fun warnDistance(kmh: Double) = warnFixed?.toDouble() ?: min(MAX_WARN_M, max(MIN_WARN_M, kmh * 8.0))
@@ -133,6 +143,9 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         val step = if (prev == null) 0.0 else Geo.distance(prev.lat, prev.lon, f.lat, f.lon)
         val speed = f.kmh.roundToInt()
         val warn = warnDistance(f.kmh)
+        if (f.heading != null) held = f
+        else if (held?.let { Geo.distance(it.lat, it.lon, f.lat, f.lon) > 40 } == true) held = null
+        val h = f.heading ?: held?.heading
 
         if (f.kmh < 75) fastSince = f.timeMs
         net?.let { sense.update(f, it, nav) }
@@ -150,10 +163,12 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             if (c.kind == Kind.BAY && !bayEnabled) continue
             if (c.id == sec?.id) continue
             val level = levelOk(c, f)
-            val d = Geo.distance(f.lat, f.lon, c.lat, c.lon)
-            if (level && c.kind == Kind.SECTION && sec == null) tryEnter(c, d, f, out)
-            if (d > warn * 1.3) continue
-            if (!steady(c, d, f, level, warn)) continue
+            val direct = Geo.distance(f.lat, f.lon, c.lat, c.lon)
+            if (level && c.kind == Kind.SECTION && sec == null) tryEnter(c, direct, f, out)
+            if (direct > warn * 1.3) continue
+            val road = along(c, f, h, step)
+            if (!steady(c, direct, f, h, level, warn, road)) continue
+            val d = road ?: direct
             seen.add(c.id)
             // 固定式與區間優先於避車彎；距離差不多時維持原本那一支，不跳來跳去
             val better = when {
@@ -163,6 +178,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             }
             if (better) { best = c; bestD = d }
         }
+        along.keys.retainAll { f.timeMs - along.getValue(it).at <= ALONG_MS }
         tracks.keys.retainAll { it in seen || f.timeMs - tracks.getValue(it).okAt <= HOLD_MS }
         shown = best?.id
 
@@ -221,6 +237,7 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
             section = activeSection,
             passed = if (best == null) passed else null,
             on = if (net == null) null else sense.on,
+            sure = net != null && sense.on == RoadSense.On.EXPRESS && !sense.bySpeed,
             near = best != null && best.id in nearDone && f.kmh > 15
         ) to out
     }
@@ -258,15 +275,16 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
      *   出現：要確定在自己這條路上（偏離車頭方向不多），而且連續兩次定位都成立。
      *   維持：放寬條件；短暫不成立（GPS 飄移、轉彎）先保留 3 秒，確定不是才收掉。
      */
-    private fun steady(c: Cam, d: Double, f: Fix, level: Boolean, warn: Double): Boolean {
+    private fun steady(c: Cam, direct: Double, f: Fix, h: Double?, level: Boolean, warn: Double, road: Double?): Boolean {
         val t = tracks[c.id]
+        val d = road ?: direct
         if (t != null && t.on) {
-            if (level && isAhead(c, d, f, loose = true)) { t.okAt = f.timeMs; return true }
+            if (level && (road != null || isAhead(c, d, f, h, loose = true))) { t.okAt = f.timeMs; return true }
             val behind = f.heading != null && Geo.angleDiff(f.heading, Geo.bearing(f.lat, f.lon, c.lat, c.lon)) > 100
             return !behind && f.timeMs - t.okAt <= HOLD_MS
         }
         // 進入提醒距離前兩秒就先開始確認，才不會因為要確認而晚提醒
-        if (d > warn + f.kmh / 3.6 * 2.2 || !level || !isAhead(c, d, f, loose = false)) { tracks.remove(c.id); return false }
+        if (d > warn + f.kmh / 3.6 * 2.2 || !level || !(road != null || isAhead(c, d, f, h, loose = false))) { tracks.remove(c.id); return false }
         if (t == null) tracks[c.id] = Track(f.timeMs, f.timeMs) else t.okAt = f.timeMs
         val k = tracks.getValue(c.id)
         // 已經很近才看到（轉彎後）就不等第二次
@@ -275,9 +293,19 @@ class AlertEngine(private val near: (Double, Double) -> List<Cam>) {
         return true
     }
 
+    /** 正開在通往這支測速點的路上時，沿路還有幾公尺；不在上面（或沒有線形）回傳 null，改看車頭方向 */
+    private fun along(c: Cam, f: Fix, h: Double?, step: Double): Double? {
+        val now = h?.let { roads?.left(c, f.lat, f.lon, it) }
+        val a = along[c.id]
+        if (now != null) { if (a == null) along[c.id] = Along(now, f.timeMs) else { a.left = now; a.at = f.timeMs }; return now }
+        if (a == null || f.timeMs - a.at > ALONG_MS || tracks[c.id]?.on != true) return null
+        a.left = max(0.0, a.left - step)
+        return if (a.left > 0) a.left else null
+    }
+
     /** 測速點在車頭前方，且取締方向與行進方向一致 */
-    private fun isAhead(c: Cam, d: Double, f: Fix, loose: Boolean): Boolean {
-        val h = f.heading ?: return d < 150
+    private fun isAhead(c: Cam, d: Double, f: Fix, heading: Double?, loose: Boolean): Boolean {
+        val h = heading ?: return d < 150
         if (!directionOk(c, h)) return false
         if (d <= 30) return true
         val off = Geo.angleDiff(h, Geo.bearing(f.lat, f.lon, c.lat, c.lon))

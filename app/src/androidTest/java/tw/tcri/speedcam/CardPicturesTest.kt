@@ -54,6 +54,8 @@ class CardPicturesTest {
         DriveBus.state = DriveState(speed = 92)
         DriveBus.road = RoadPic(k, 600, NavMatch.NONE); assertEquals("前方交流道", save("C-交流道圖").first)
         DriveBus.road = RoadPic(k, 600, NavMatch.Match(NavMatch.Result.SAME, i), "靠右 下交流道"); assertEquals("靠右 下交流道", save("D-與Google一致").first)
+        val f = ArtRenderer.fork(DriveBus.road!!, 320, 320, 1f)
+        assertTrue("和 Google 一致時箭頭要會動", f.scene.moving && !f.frame(.1f).sameAs(f.frame(.3f)))
         DriveBus.road = RoadPic(k, 600, NavMatch.Match(NavMatch.Result.DIFFERENT)); save("E-與Google不同")
         assertNull(Card.road(DriveState(122, cam, 600, 800, true, 110)))
         assertNull(Card.road(DriveState(98, cam, 250, 500, false, 110)))

@@ -28,6 +28,14 @@
 
         </LinearLayout>
         <tw.tcri.speedcam.TabsView android:id="@+id/segSound" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
+        <LinearLayout android:id="@+id/rowMusic" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_music" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="播報時的音樂" />
+                <TextView android:id="@+id/rowMusicNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+            </LinearLayout>
+        </LinearLayout>
+        <tw.tcri.speedcam.TabsView android:id="@+id/segMusic" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_tone" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">

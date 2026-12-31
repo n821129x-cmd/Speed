@@ -189,7 +189,7 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
     private var lostSince = 0L
 
     /** 只寫路名，例如「辛亥路二段」：人在高架上時就是要從這裡下去 */
-    private fun roadOnly(s: NavStep) = s.action == NavStep.Action.OTHER && (s.meters ?: 0) > 0 && NavStep.CONTINUE.find(s.raw) == null
+    private fun roadOnly(s: NavStep) = (s.action == NavStep.Action.OTHER || s.guess) && (s.meters ?: 0) > 0 && NavStep.CONTINUE.find(s.raw) == null
 
     fun update(f: Fix, on: RoadSense.On, level: AlertEngine.Level): Fork? {
         val gap = last != 0L && f.timeMs - last > 5000

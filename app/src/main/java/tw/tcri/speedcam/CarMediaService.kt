@@ -59,6 +59,14 @@ object CarSession {
     private const val LEVEL = "switch_level"
     private const val START_STOP = "start_stop"
     private var session: MediaSession? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 助理正在聽或正在說 */
+    private fun assistant(ctx: Context): Boolean = try {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        am.activeRecordingConfigurations.any { it.clientAudioSource == android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION } ||
+                am.activePlaybackConfigurations.any { it.audioAttributes.usage == android.media.AudioAttributes.USAGE_ASSISTANT }
+    } catch (_: Exception) { false }
     private var lastKey = ""
 
     fun get(ctx: Context): MediaSession {
@@ -79,10 +87,15 @@ object CarSession {
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) = onPlay()
                 override fun onPlayFromSearch(query: String?, extras: Bundle?) = onPlay()
                 /** STOP＝停止提醒，時速照樣跑；車機中斷連線後才整個結束 */
-                override fun onPause() = onStop()
-
                 override fun onStop() {
                     if (DriveBus.running) SpeedService.setPaused(true)
+                }
+                /**
+                 * 叫 Google 助理時，系統會請正在播放的媒體先暫停。這不是使用者按 STOP，提醒要照常。
+                 * 暫停可能比助理開始收音早一點到，等 0.8 秒再判斷。
+                 */
+                override fun onPause() {
+                    main.postDelayed({ if (assistant(app)) android.util.Log.i("SpeedCam", "助理使用中，不停止提醒") else onStop() }, 800)
                 }
                 override fun onCustomAction(action: String, extras: Bundle?) {
                     when (action.substringBefore(':')) {
@@ -141,11 +154,11 @@ object CarSession {
         val road = Card.road(st)
         val nav = NavBus.step?.takeIf { road == null && Card.navFirst(st, it) }
         val active = DriveBus.running && !DriveBus.paused
-        val (title, place) = carText(st, nav, Weather.line(ctx), road)
+        val (title, place) = carText(st, nav, NavBus.hint(ctx) ?: Weather.line(ctx), road)
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
-        // 交流道圖一個路口只有一張，顯示期間不因時速或距離改變而重送
-        val key = if (road != null) "road|${road.key}|$title|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
+        // 交流道圖：底圖一個路口只畫一次，一秒換一格箭頭
+        val key = if (road != null) "road|${road.key}|${if (road.match.result == NavMatch.Result.SAME) ArtRenderer.frameNow() else 0}|$title|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
                 "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}"
         if (key == lastKey) return
         lastKey = key

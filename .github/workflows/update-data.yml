@@ -25,6 +25,7 @@ jobs:
         if: inputs.scope != 'approach'
         run: python3 tools/fetch_data.py --${{ inputs.scope || 'police' }}
       - name: 下載台灣道路線形
+        continue-on-error: true          # 抓不到時沿用上一次的線形，測速點照樣更新
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
           curl -fsSL --retry 3 -o /tmp/tw.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
@@ -39,7 +40,7 @@ jobs:
       - name: 整理成 App 用的檔案
         run: |
           python3 tools/build_cameras.py
-          python3 tools/build_approach.py /tmp/roads.geojsonseq
+          if [ -s /tmp/roads.geojsonseq ]; then python3 tools/build_approach.py /tmp/roads.geojsonseq; else echo "沒有道路線形，沿用上一次的"; fi
       - name: 存回專案
         run: |
           git config user.name "github-actions[bot]"

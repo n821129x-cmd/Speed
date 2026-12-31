@@ -152,7 +152,7 @@ class ForkScene(private val f: Fork, private val w: Int, private val h: Int, pri
                 while (y < -1.4) { poly(listOf(pj(x - .09, y), pj(x + .09, y), pj(x + .09, y + .5), pj(x - .09, y + .5)), Ink(argb(.95, 0xFFFFFF))); y += .85 }
             }
         }
-        if (mark in 0 until n) guide(cs[mark], wide[mark], hz)
+        if (mark in 0 until n) { guide(cs[mark], wide[mark], hz); way = cs[mark]; wayW = wide[mark] }
         if (lane != null) lanes(cs)
 
         // 遠處霧化
@@ -165,14 +165,34 @@ class ForkScene(private val f: Fork, private val w: Int, private val h: Int, pri
     private fun guide(c: Curve, wd: Double, hz: Float) {
         val q0 = wd * .40
         band(c, -q0, q0, Ink(hz, h.toFloat(), listOf(0f to argb(.95, 0x4FE08F), 1f to argb(.95, 0x12B85C))))
-        var y = 1.2; val q = min(q0 * .62, .8)
-        while (y < Y1 - 7) {
-            val i = ((y - Y0) / STEP).toInt()
+    }
+
+    private var way: Curve? = null
+    private var wayW = 0.0
+    /** 有綠色導引時才有會動的箭頭；build() 之後才知道 */
+    val moving get() = way != null
+
+    /**
+     * 導引上會動的箭頭：一道亮光從近處往要走的方向跑。p 為 0～1，跑完一趟。
+     * 疊在 build() 的圖上面，整張圖不必重畫。
+     */
+    fun arrows(p: Float): List<Op> {
+        val c = way ?: return emptyList()
+        val q0 = min(wayW * .40 * .66, .86); val from = if (lane != null) 1.2 else -2.4; val gap = 1.75; val m = ((Y1 - 8 - from) / gap).toInt()
+        val at = p * ((13.0 - from) / gap + .6) - .3                      // 只跑到還看得清楚的地方，車機每一格都看得到亮光
+        val out = ArrayList<Op>()
+        for (k in 0 until m) {
+            val y = from + k * gap; val i = ((y - Y0) / STEP).toInt()
+            val b = exp(-(k - at) * (k - at) / 1.7)                       // 亮光經過時變亮、變大
+            val far = 1 - ((y - 11) / 9).coerceIn(0.0, 1.0)               // 越遠越淡，融進遠處的霧
+            val q = min(q0 * (.86 + .6 * b), wayW * .40); val d = q / q0
             val tx = c.x[i + 1] - c.x[i]; val ty = c.y[i + 1] - c.y[i]; val l = hypot(tx, ty)
             fun pt(u: Double, v: Double) = pj(c.x[i] + ty / l * u + tx / l * v, c.y[i] - tx / l * u + ty / l * v)
-            poly(listOf(pt(-q, 0.0), pt(0.0, .75), pt(q, 0.0), pt(q, .5), pt(0.0, 1.25), pt(-q, .5)), Ink(argb(.9, 0xFFFFFF)))
-            y += 1.55
+            val pts = listOf(pt(-q, 0.0), pt(0.0, .85 * d), pt(q, 0.0), pt(q, .62 * d), pt(0.0, 1.47 * d), pt(-q, .62 * d))
+            val a = FloatArray(12); for ((j, z) in pts.withIndex()) { a[j * 2] = z.x.toFloat(); a[j * 2 + 1] = z.y.toFloat() }
+            out.add(Op.Poly(a, Ink(argb((.26 + .74 * b) * far, 0xFFFFFF))))
         }
+        return out
     }
 
     /** 車道虛線與路面箭頭：只在圖資有標記時畫 */

@@ -268,6 +268,46 @@ class AlertEngineTest {
         }
     }
 
+    private val roads by lazy { Approach(File("src/main/assets/approach.txt").readText()) }
+    private val real by lazy { CameraRepo.parse(File("src/main/assets/cameras.csv").readText()) }
+
+    /** 沿真實來車路線開到測速點；stopAt：剩幾公尺時停紅燈 40 秒。回傳 (第一次出現時沿路還有幾公尺, 停著時有沒有消失, 提醒次數) */
+    private fun approach(id: String, line: Int, v: Double, stopAt: Double = -1.0): Triple<Int, Boolean, Int> {
+        val c = real.first { it.id == id }; val a = roads.of(c)!![line]
+        val p = (0 until a.size / 2).map { a[it * 2] / 1e5 to a[it * 2 + 1] / 1e5 }
+        val total = p.zipWithNext().sumOf { (q, r) -> Geo.distance(q.first, q.second, r.first, r.second) }
+        val e = AlertEngine { la, lo -> real.filter { kotlin.math.abs(it.lat - la) < .015 && kotlin.math.abs(it.lon - lo) < .015 } }.also { it.roads = roads; it.warnFixed = 500; it.nearFixed = 200; it.level = AlertEngine.Level.ALL }
+        val h = HeadingFilter(); var t = 1000L; var m = 0.0; var first = -1; var lost = false; var n = 0; var stopped = false
+        for ((q, r) in p.zipWithNext()) {
+            val len = Geo.distance(q.first, q.second, r.first, r.second); var x = 0.0
+            while (x < len) {
+                val la = q.first + (r.first - q.first) * x / len; val lo = q.second + (r.second - q.second) * x / len
+                fun fix(kmh: Double) = e.update(Fix(t, la, lo, kmh, h.update(t, la, lo, kmh, if (kmh > 0) Geo.bearing(q.first, q.second, r.first, r.second) else null))).also { t += 1000 }
+                val (s, al) = fix(v); n += al.count { it is Alert.Approach && it.cam.id == id }
+                if (s.cam?.id == id && first < 0) first = (total - m).toInt()
+                if (!stopped && total - m < stopAt) { stopped = true; repeat(40) { if (fix(0.0).first.cam?.id != id) lost = true } }
+                x += v / 3.6; m += v / 3.6
+            }
+        }
+        return Triple(first, lost, n)
+    }
+
+    /** 路有彎時，不必等車頭轉正就要出現。這幾支以前要到 122～177 公尺才出現 */
+    @Test fun curvedRoadIsNotLate() {
+        for ((id, line) in listOf("F0038" to 0, "F0004" to 0, "F0022" to 0, "F0106" to 0)) {
+            val (m, _, n) = approach(id, line, 50.0)
+            assertTrue("$id 剩 $m 公尺才出現", m in 440..515); assertEquals(1, n)
+        }
+    }
+
+    /** 興豐路 1176 號，兩個方向：設定 500 公尺就要在 500 公尺左右出現；停紅燈時不能消失，也不重複提醒 */
+    @Test fun redLightKeepsCamera() {
+        for (line in 0..1) {
+            val (m, lost, n) = approach("F1643", line, 45.0, stopAt = 350.0)
+            assertTrue("剩 $m 公尺才出現", m in 460..515); assertFalse("停紅燈時不能消失", lost); assertEquals(1, n)
+        }
+    }
+
     private val net by lazy { RoadNet(File("src/main/assets/express.txt").readText()) }
 
     /** 沿真實國道線形開：從 assets 的線段接出一條路 */

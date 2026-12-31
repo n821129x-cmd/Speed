@@ -175,7 +175,7 @@ adb shell am force-stop $P; adb logcat -c
 feed -26 90 & F=$!
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | grep -vE "^\s+at (org\.junit|java|android|androidx)" | cut -c1-300 | tee -a $LOG
 kill $F 2>/dev/null
-adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|靠近 11 秒|通過後 |卡片文字|天氣).*" | tee -a $LOG
+adb logcat -d -s SpeedCam:I | grep -oE "(暫停中顯示|音樂暫停|音樂變小聲|靠近 11 秒|通過後 |卡片文字|天氣).*" | tee -a $LOG
 echo "音樂暫停期間誰佔用聲音：" | tee -a $LOG
 adb logcat -d -v time -s MediaFocusControl:I SpeedCam:I | grep -E "音樂暫停|AudioFocus" | grep -A40 -m1 "USAGE_MEDIA" | sed -E 's/^[0-9-]+ //; s/clientId=[^ ]*//; s/ +/ /g' | cut -c1-210 | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done

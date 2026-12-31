@@ -125,6 +125,7 @@ class SpeedService : Service(), LocationListener {
         CameraRepo.load(this)
         CameraRepo.autoUpdate(this)
         RoadNet.get(this)   // 先在背景載入國道線形
+        Approach.get(this)
         if (Prefs.roadPicture(this)) ForkNet.get(this)
     }
 
@@ -143,6 +144,7 @@ class SpeedService : Service(), LocationListener {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (!DriveBus.running) DriveBus.startedAt = android.os.SystemClock.elapsedRealtime()
         DriveBus.running = true
         DriveBus.hasFix = false
         DriveBus.state = DriveState()
@@ -233,6 +235,7 @@ class SpeedService : Service(), LocationListener {
         engine.nearFixed = Prefs.nearDistance(this).takeIf { it > 0 }
         engine.level = Prefs.level(this)
         engine.net = RoadNet.get(this)
+        engine.roads = Approach.get(this)
         engine.nav = NavBus.on
         val fix = Fix(now, loc.latitude, loc.longitude, kmh, heading)
         val (state, alerts) = engine.update(fix)
