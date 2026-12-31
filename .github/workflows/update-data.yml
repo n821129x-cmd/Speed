@@ -9,7 +9,7 @@ on:
         description: 更新範圍（平時選 police 即可）
         type: choice
         default: police
-        options: [ police, links, express, all ]
+        options: [ police, approach, links, express, all ]
 
 permissions:
   contents: write
@@ -22,19 +22,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 下載官方資料
+        if: inputs.scope != 'approach'
         run: python3 tools/fetch_data.py --${{ inputs.scope || 'police' }}
-      - name: 更新匝道與高架旁平面道路（police 以外）
-        if: inputs.scope && inputs.scope != 'police'
+      - name: 下載台灣道路線形
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
           curl -fsSL --retry 3 -o /tmp/tw.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
           osmium tags-filter -o /tmp/r.osm.pbf /tmp/tw.osm.pbf w/highway=motorway,trunk,primary,secondary,tertiary,unclassified,residential,motorway_link,trunk_link,primary_link,secondary_link,tertiary_link
           osmium export --geometry-types=linestring -f geojsonseq -o /tmp/roads.geojsonseq /tmp/r.osm.pbf
+      - name: 更新匝道與高架旁平面道路（links、express、all）
+        if: contains(fromJSON('["links","express","all"]'), inputs.scope)
+        run: |
           python3 tools/fetch_roads.py /tmp/roads.geojsonseq
           python3 tools/build_express.py
           python3 tools/build_forks.py
       - name: 整理成 App 用的檔案
-        run: python3 tools/build_cameras.py
+        run: |
+          python3 tools/build_cameras.py
+          python3 tools/build_approach.py /tmp/roads.geojsonseq
       - name: 存回專案
         run: |
           git config user.name "github-actions[bot]"
