@@ -4,27 +4,27 @@ Starting: Intent { cmp=tw.tcri.speedcam/.MainActivity }
 Status: ok
 LaunchState: COLD
 Activity: tw.tcri.speedcam/.MainActivity
-TotalTime: 7591
-WaitTime: 7599
+TotalTime: 3239
+WaitTime: 3243
 Complete
 == 滑動啟動
 第 1 次滑動，位置 47 1814 1033 1993
 已啟動
 == 行車：以 122 km/h 接近國1南向306.1公里（限110）
-      last location=Location[gps 23.166798,120.232118 hAcc=5.0 et=+1m53s629ms alt=10.0 vAcc=0.5 vel=33.90186 sAcc=0.5 bear=0.0 bAcc=30.0 {Bundle[{satellites=0, maxCn0=0, meanCn0=0}]}]
+      last location=Location[gps 23.167097,120.232187 hAcc=5.0 et=+2m7s694ms alt=10.0 vAcc=0.5 vel=33.90186 sAcc=0.5 bear=0.0 bAcc=30.0 {Bundle[{satellites=0, maxCn0=0, meanCn0=0}]}]
       last location=null
-ALERT 前方 450 公尺，測速照相，速限 110
-ALERT 超速，目前 122，速限 110，請減速
+ALERT 前方 450 公尺有測速照相，速限 110 公里
+ALERT 您已超速，目前 122，速限 110 公里
 ALERT 前方 150 公尺
-ALERT 已通過測速點
-靠近提示音結束，重複 2 組
+ALERT 您已通過測速照相
+靠近提示音結束，響了 13 次
 == 回桌面：懸浮膠囊與媒體卡片
       active=true
-      state=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=154477, actions=1029, custom actions=[Action:mName='道路：AUTO, mIcon=2131230826, mEx
+      state=PlaybackState {state=PLAYING(3), position=-1, buffered position=0, speed=1.0, updated=167689, actions=1029, custom actions=[Action:mName='道路：AUTO, mIcon=2131230826, mEx
       metadata: size=5, description=超速，請減速, 國道一號 306K, null
-ALERT 超速，目前 122，速限 110，請減速
-ALERT 超速，目前 122，速限 110，請減速
-ALERT 已通過測速點
+ALERT 您已超速，目前 122，速限 110 公里
+ALERT 您已超速，目前 122，速限 110 公里
+ALERT 您已通過測速照相
 == 懸浮膠囊：點一下展開，再按關閉
 膠囊開關設定：island" value="false
 行車 30 秒內通知更新次數：0
@@ -32,89 +32,334 @@ ALERT 已通過測速點
 停止後前景服務數: 1
     isForeground=true foregroundId=1 types=00000008 foregrou
 == 示範畫面
-靠近提示音結束，重複 3 組
-分岔圖資 1388 個，803 毫秒
-== 交流道圖：沒開 Google 導航時，國2 開過大湳不可以出現
-== 找不到 rowRoadNote
+靠近提示音結束，響了 12 次
+== 交流道：沒開 Google 導航時，國2 開過大湳不可以出現
 出現 0 次
 == 深色、橫式
+== 走哪條：以 Google 地圖實際導航國1南向 → 台南
+軌跡點數 398
+導航中、App 還沒啟動：前景服務 0，紀錄 0 行，出聲 0 次
+交流道圖：交流道 國道1號 → 324 Dawan（下交流道），800 公尺，示意圖;交流道 國道1號 → 324 Dawan（下交流道），747 公尺，圖資;交流道 收起;交流道  → 高速二街（往 高速二街），400 公尺，示意圖;
+    NotificationRecord(0x033f9f4f: pkg=com.google.android.apps.maps user=UserHandle{0} id=1 tag=null importance=3 key=0|com.google.android.apps.maps|1|null|10152: Notification(channel=1_foreground_1 s
+      flags=0x16a
+                android.title=SpannableString (100 公尺)
+                android.subText=String (13 分鐘 · 4.7 公里 · 預計到達時間：上午12:46 (GMT+8))
+                android.text=SpannableString (高速二街)
+                android.largeIcon=Icon (Icon(typ=BITMAP size=126x126))
+01-01 16:26:46 標題=13 公里｜內文=沿著國道1號繼續行駛｜附註=21 分鐘 · 18 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:26:54 標題=12 公里｜內文=沿著國道1號繼續行駛｜附註=21 分鐘 · 18 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:26:55 標題=12 公里｜內文=沿著國道1號繼續行駛｜附註=21 分鐘 · 17 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:27:01 標題=12 公里｜內文=沿著國道1號繼續行駛｜附註=20 分鐘 · 17 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:27:23 標題=11 公里｜內文=沿著國道1號繼續行駛｜附註=20 分鐘 · 17 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:27:25 標題=11 公里｜內文=沿著國道1號繼續行駛｜附註=20 分鐘 · 16 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:27:50 標題=11 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 16 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:27:53 標題=10 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 16 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:27:54 標題=10 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 15 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:08 標題=9.9 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 15 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:11 標題=9.8 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 15 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:14 標題=9.7 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 15 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:17 標題=9.6 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 15 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:20 標題=9.5 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 15 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:23 標題=9.4 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:26 標題=9.3 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:29 標題=9.2 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:32 標題=9.1 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:34 標題=9.0 公里｜內文=沿著國道1號繼續行駛｜附註=19 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:36 標題=9.0 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:37 標題=8.9 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:40 標題=8.8 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:43 標題=8.7 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:46 標題=8.6 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:49 標題=8.5 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 14 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:52 標題=8.4 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:55 標題=8.3 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:28:58 標題=8.2 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:01 標題=8.1 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:04 標題=8.0 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:07 標題=7.9 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:09 標題=7.8 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:12 標題=7.7 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:15 標題=7.6 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:18 標題=7.5 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 13 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:21 標題=7.4 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 12 公里 · 預計到達時間：上午12:47 (GMT+8)
+01-01 16:29:22 標題=7.4 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:24 標題=7.3 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:27 標題=7.2 公里｜內文=沿著國道1號繼續行駛｜附註=18 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:30 標題=7.1 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:33 標題=7.0 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:36 標題=6.9 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:39 標題=6.8 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:42 標題=6.7 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:44 標題=6.6 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:47 標題=6.5 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 12 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:49 標題=6.4 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:52 標題=6.3 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:55 標題=6.2 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:29:58 標題=6.1 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:01 標題=6.0 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:04 標題=5.9 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:07 標題=5.8 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:10 標題=5.7 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:13 標題=5.6 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:16 標題=5.5 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:18 標題=5.4 公里｜內文=沿著國道1號繼續行駛｜附註=17 分鐘 · 11 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:19 標題=5.4 公里｜內文=沿著國道1號繼續行駛｜附註=16 分鐘 · 10 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:21 標題=5.3 公里｜內文=沿著國道1號繼續行駛｜附註=16 分鐘 · 10 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:24 標題=5.2 公里｜內文=沿著國道1號繼續行駛｜附註=16 分鐘 · 10 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:27 標題=5.1 公里｜內文=沿著國道1號繼續行駛｜附註=16 分鐘 · 10 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:30 標題=5.0 公里｜內文=沿著國道1號繼續行駛｜附註=16 分鐘 · 10 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:33 標題=4.9 公里｜內文=沿著國道1號繼續行駛｜附註=16 分鐘 · 10 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:34 標題=4.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 10 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:35 標題=4.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:36 標題=4.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:38 標題=4.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:39 標題=4.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:40 標題=4.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:42 標題=4.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:43 標題=4.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:45 標題=4.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:46 標題=4.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:48 標題=4.4 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:49 標題=4.4 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:51 標題=4.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:52 標題=4.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:53 標題=4.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:55 標題=4.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:56 標題=4.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:58 標題=4.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:30:59 標題=4.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:01 標題=4.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:02 標題=3.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 9.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:04 標題=3.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:05 標題=3.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:07 標題=3.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:08 標題=3.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:10 標題=3.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:11 標題=3.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:13 標題=3.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:14 標題=3.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=16 分鐘 · 8.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:15 標題=3.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:16 標題=3.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:17 標題=3.4 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:18 標題=3.4 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:20 標題=3.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:21 標題=3.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:23 標題=3.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:24 標題=3.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:26 標題=3.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:27 標題=3.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:29 標題=3.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:30 標題=3.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:31 標題=2.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 8.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:33 標題=2.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:34 標題=2.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:36 標題=2.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:37 標題=2.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:39 標題=2.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:40 標題=2.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:42 標題=2.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:43 標題=2.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:45 標題=2.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:46 標題=2.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:48 標題=2.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:49 標題=2.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:51 標題=2.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:52 標題=1.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 7.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:54 標題=1.9 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:55 標題=1.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:57 標題=1.8 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:31:58 標題=1.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:00 標題=1.7 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:01 標題=1.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:03 標題=1.6 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:04 標題=1.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:05 標題=1.5 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:07 標題=1.4 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=15 分鐘 · 6.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:08 標題=1.4 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:10 標題=1.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:11 標題=1.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:13 標題=1.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:14 標題=1.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:15 標題=1.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:17 標題=1.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:18 標題=1.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:20 標題=1.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:21 標題=1.3 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:22 標題=1.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:24 標題=1.2 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:25 標題=1.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:27 標題=1.1 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:28 標題=1.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:30 標題=1.0 公里｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:31 標題=950 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:32 標題=900 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 6.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:33 標題=900 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:34 標題=850 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:35 標題=800 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:36 標題=800 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:38 標題=750 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:40 標題=700 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:40 標題=650 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:43 標題=600 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:43 標題=550 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:45 標題=500 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:46 標題=500 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:47 標題=450 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:48 標題=400 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.5 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:49 標題=400 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:50 標題=350 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:51 標題=300 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.4 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:52 標題=280 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:53 標題=250 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:54 標題=220 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.3 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:55 標題=190 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:56 標題=150 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:57 標題=120 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.2 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:58 標題=90 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:32:59 標題=60 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=14 分鐘 · 5.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:00 標題=30 公尺｜內文=324 號出口 Dawan / Tainan  / 180｜附註=13 分鐘 · 5.1 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:01 標題=｜內文=324 號出口 Dawan / Tainan  / 180｜附註=13 分鐘 · 5.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:02 標題=450 公尺｜內文=高速二街｜附註=13 分鐘 · 5.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:04 標題=400 公尺｜內文=高速二街｜附註=13 分鐘 · 5.0 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:05 標題=350 公尺｜內文=高速二街｜附註=13 分鐘 · 4.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:07 標題=300 公尺｜內文=高速二街｜附註=13 分鐘 · 4.9 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:08 標題=270 公尺｜內文=高速二街｜附註=13 分鐘 · 4.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:09 標題=240 公尺｜內文=高速二街｜附註=13 分鐘 · 4.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:10 標題=210 公尺｜內文=高速二街｜附註=13 分鐘 · 4.8 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:11 標題=180 公尺｜內文=高速二街｜附註=13 分鐘 · 4.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:12 標題=150 公尺｜內文=高速二街｜附註=13 分鐘 · 4.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:13 標題=110 公尺｜內文=高速二街｜附註=13 分鐘 · 4.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:14 標題=90 公尺｜內文=高速二街｜附註=13 分鐘 · 4.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:17 標題=80 公尺｜內文=高速二街｜附註=13 分鐘 · 4.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:20 標題=90 公尺｜內文=高速二街｜附註=13 分鐘 · 4.6 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:22 標題=90 公尺｜內文=高速二街｜附註=13 分鐘 · 4.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+01-01 16:33:23 標題=100 公尺｜內文=高速二街｜附註=13 分鐘 · 4.7 公里 · 預計到達時間：上午12:46 (GMT+8)
+ALERT 前方 50 公尺有避車彎，可能有臨時測速，速限 110 公里
+ALERT 前方 450 公尺有避車彎，可能有臨時測速，速限 110 公里
+ALERT 您已超速，目前 115，速限 110 公里
+ALERT 您已超速，目前 115，速限 110 公里
+ALERT 前方 500 公尺有測速照相，速限 110 公里
+ALERT 您已超速，目前 115，速限 110 公里
+ALERT 前方 200 公尺
+ALERT 您已超速，目前 115，速限 110 公里
+ALERT 您已通過測速照相
+ALERT 前方 500 公尺有避車彎，可能有臨時測速，速限 110 公里
+ALERT 您已超速，目前 115，速限 110 公里
+ALERT 您已超速，目前 115，速限 110 公里
+ALERT 前方 500 公尺有測速照相，速限 110 公里
+ALERT 您已超速，目前 115，速限 110 公里
+ALERT 前方 200 公尺
+ALERT 走哪條：前方 2 公里，下交流道，324 號出口，Dawan，Tainan
+ALERT 前方 200 公尺有避車彎，可能有臨時測速，速限 110 公里
+ALERT 走哪條：前方 800 公尺，下交流道，324 號出口，Dawan，Tainan
+ALERT 走哪條：下交流道，324 號出口，Dawan，Tainan
+ALERT 走哪條：往高速二街
 == 接上車機自動啟動、拔線自動關閉（假的車機訊號，App 在背景）
 Performing Streamed Install
 Success
 Result: Bundle[{state=0}]
 Result: Bundle[{state=2}]
 --------- beginning of main
-12-31 14:53:43.539  8080  8080 I SpeedCam: 車機已連線
+01-01 16:34:08.122  9363  9363 I SpeedCam: 車機已連線
+01-01 16:34:09.428  9363  9363 I SpeedCam: 天氣 晴時多雲 14°・降雨 0%
+01-01 16:34:09.763  9363  9552 I SpeedCam: 分岔圖資 1388 個，1228 毫秒
 Result: Bundle[{state=0}]
 懸浮權限 ignore：接上前 0、接上後 1、拔線 6 秒 1、拔線 16 秒 0、最近使用清單剩 0
 Result: Bundle[{state=0}]
 Result: Bundle[{state=2}]
 --------- beginning of main
-12-31 14:54:19.789  8349  8349 I SpeedCam: 車機已連線
-12-31 14:54:24.771  8349  8349 I SpeedCam: 天氣 陣雨 17°・降雨 99%
+01-01 16:34:44.213  9710  9710 I SpeedCam: 車機已連線
+01-01 16:34:45.427  9710  9710 I SpeedCam: 天氣 晴時多雲 14°・降雨 0%
+01-01 16:34:45.702  9710  9799 I SpeedCam: 分岔圖資 1388 個，1087 毫秒
 Result: Bundle[{state=0}]
 懸浮權限 allow：接上前 0、接上後 1、拔線 6 秒 1、拔線 16 秒 0、最近使用清單剩 0
 == 天氣
-天氣 陣雨 17°・降雨 99%
+天氣 晴時多雲 14°・降雨 0%
 == 閃退紀錄
 本 App 閃退次數: 0
 == 車機介面測試（同時餵 GPS）
 
 tw.tcri.speedcam.AutoUpdateTest:..
 tw.tcri.speedcam.CarCardTest:.
-tw.tcri.speedcam.CardPicturesTest:..
+tw.tcri.speedcam.CardPicturesTest:
+Error in saveCards(tw.tcri.speedcam.CardPicturesTest):
+java.lang.AssertionError: expected:<16> but was:<14>
+	at tw.tcri.speedcam.CardPicturesTest.saveCards$lambda$9(CardPicturesTest.kt:62)
+	at tw.tcri.speedcam.CardPicturesTest.$r8$lambda$fAw81f_5efvGUtysHc0xNQhUnDA(Unknown Source:0)
+	at tw.tcri.speedcam.CardPicturesTest$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+.
 tw.tcri.speedcam.MusicPauseTest:..
-tw.tcri.speedcam.NearLoopTest:.
+tw.tcri.speedcam.NearLoopTest:
+Error in radarUntilPassed(tw.tcri.speedcam.NearLoopTest):
+java.lang.AssertionError: [2, 1, 1, 1, 2, 2, 2, 2, 3]
+	at tw.tcri.speedcam.NearLoopTest.radarUntilPassed(NearLoopTest.kt:33)
+.
 
-Time: 105.64
+Time: 117.074
+There were 2 failures:
+1) saveCards(tw.tcri.speedcam.CardPicturesTest)
+java.lang.AssertionError: expected:<16> but was:<14>
+	at tw.tcri.speedcam.CardPicturesTest.saveCards$lambda$9(CardPicturesTest.kt:62)
+	at tw.tcri.speedcam.CardPicturesTest.$r8$lambda$fAw81f_5efvGUtysHc0xNQhUnDA(Unknown Source:0)
+	at tw.tcri.speedcam.CardPicturesTest$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+2) radarUntilPassed(tw.tcri.speedcam.NearLoopTest)
+java.lang.AssertionError: [2, 1, 1, 1, 2, 2, 2, 2, 3]
+	at tw.tcri.speedcam.NearLoopTest.radarUntilPassed(NearLoopTest.kt:33)
 
-OK (8 tests)
+FAILURES!!!
+Tests run: 9,  Failures: 2
 
 
 暫停中顯示的時速：[122]，提醒次數：0
 卡片文字 0-未開始｜按 START 開始｜ 
 卡片文字 1-暫停｜提醒已停止｜多雲 24°・降雨 30%
-卡片文字 2-導航中｜沒有測速｜多雲 24°・降雨 30%
 卡片文字 3-等待GPS｜等待 GPS 訊號｜ 
-卡片文字 4-交流道800｜324 號出口 大灣、臺南｜ 
-卡片文字 5-岔路250｜ ｜ 
 卡片文字 6-測速點｜固定測速｜國道一號 306K
 卡片文字 7-超速｜超速，請減速｜國道一號 306K
 卡片文字 8-已通過｜國道一號 306K｜多雲 24°・降雨 30%
 卡片文字 9-時速｜沒有測速｜多雲 24°・降雨 30%
 卡片文字 A-區間超速｜請維持 84 以下｜台61線
 卡片文字 B-區間｜區間測速｜台61線
-卡片文字 C-交流道圖｜前方交流道｜國道2號
-卡片文字 D-與Google一致｜靠右 下交流道｜國道2號
-卡片文字 E-與Google不同｜和 Google 不同，看路標｜國道2號
-音樂變小聲 5746 毫秒後恢復
-音樂暫停 5753 毫秒後恢復（聲音模式 0）
-音樂暫停 1748 毫秒後恢復（聲音模式 1）
+卡片文字 C-下大湳｜靠右 下交流道｜國道2號
+卡片文字 D-匝道上｜往 新屋｜ 
+卡片文字 E-示意右｜上國道1號｜ 
+卡片文字 F-示意左｜上國道1號｜ 
+卡片文字 G-左右不明｜上國道1號｜ 
+音樂變小聲 5608 毫秒後恢復
+音樂暫停 5618 毫秒後恢復（聲音模式 0）
+音樂暫停 1409 毫秒後恢復（聲音模式 1）
 靠近 11 秒：第一組之後又響 5 組（聲音模式 1）
-通過後 2241 毫秒音樂恢復（聲音模式 1）
+通過後 2617 毫秒音樂恢復（聲音模式 1）
 靠近 11 秒：第一組之後又響 5 組（聲音模式 0）
-通過後 3400 毫秒音樂恢復（聲音模式 0）
+通過後 4292 毫秒音樂恢復（聲音模式 0）
 靠近 11 秒且超速：第一組之後又響 5 組
 音樂暫停期間誰佔用聲音：
-14:55:14.697 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x2 sdk=34
-14:55:14.698 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=3 flags=0x0 sdk=34
-14:55:20.461 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:55:20.462 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:55:24.466 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
-14:55:24.468 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-14:55:30.232 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:55:30.233 I/SpeedCam( 8529): 音樂暫停 5753 毫秒後恢復（聲音模式 0）
-14:55:30.234 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-14:55:31.987 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:55:31.988 I/SpeedCam( 8529): 音樂暫停 1748 毫秒後恢復（聲音模式 1）
-14:55:34.991 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:55:38.995 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
-14:55:38.996 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-14:55:52.254 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:55:54.756 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-14:56:09.173 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:56:11.675 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-14:56:23.594 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:56:23.595 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/8529 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
-14:56:28.205 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
-14:56:28.207 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/8529 
+16:35:35.981 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x2 sdk=34
+16:35:35.982 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=3 flags=0x0 sdk=34
+16:35:41.608 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:35:41.609 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:35:45.612 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
+16:35:45.616 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+16:35:51.241 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:35:51.242 I/SpeedCam( 9890): 音樂暫停 5618 毫秒後恢復（聲音模式 0）
+16:35:51.242 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+16:35:52.655 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:35:52.656 I/SpeedCam( 9890): 音樂暫停 1409 毫秒後恢復（聲音模式 1）
+16:35:55.658 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:35:59.661 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
+16:35:59.662 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+16:36:13.611 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:36:13.678 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC callingPack=tw.tcri.speedcam req=1 flags=0x0 sdk=34
+16:36:13.685 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+16:36:27.321 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:36:29.822 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+16:36:45.131 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:36:47.633 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+16:36:59.545 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:36:59.546 I/MediaFocusControl( 519): requestAudioFocus() from uid/pid 10192/9890 AA=USAGE_ASSISTANCE_NAVIGATION_GUIDANCE/CONTENT_TYPE_SPEECH callingPack=tw.tcri.speedcam req=2 flags=0x0 sdk=34
+16:37:04.154 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
+16:37:04.155 I/MediaFocusControl( 519): abandonAudioFocus() from uid/pid 10192/9890 
