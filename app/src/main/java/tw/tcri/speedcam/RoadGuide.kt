@@ -73,7 +73,8 @@ class RoadGuide(forks: ForkNet, net: RoadNet) {
         if (s?.meters == null || seconds > 60 || s.guess) return null
         val d = s.meters - seconds * kmh / 3.6
         val far = NavParser.EXIT_NO.containsMatchIn(s.raw) || (s.action != NavStep.Action.AFTER && road.startsWith("國道")) || (k != null && k.freeway && !k.ramp)
-        if (d > (if (far) freewayFrom else otherFrom) || d < -40) return null
+        // 慢 60 公尺：圖資算的距離和 Google 差一點，先等真實路形，免得示意圖閃一下就換掉
+        if (d > (if (far) freewayFrom else otherFrom) - (if (old == null) 60 else 0) || d < -40) return null
         val w = s.side ?: side
         val same = old?.takeIf { it.fork.id == SKETCH && it.side == w && it.fork.road == road }
         return RoadPic(same?.fork ?: Fork.sketch(road, w), max(0.0, d).toInt(), Fork.sketchMark(w), s.sign, s.instruction, road)

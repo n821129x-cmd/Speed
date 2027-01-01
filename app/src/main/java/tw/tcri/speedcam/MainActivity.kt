@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         }
         v<View>(R.id.demoExit).setOnClickListener { demoRoad(24.9583, 121.32509, "大湳", 600, "600 公尺", "靠右 18 大湳 號出口 / 桃園") }
         v<View>(R.id.demoFork).setOnClickListener { demoRoad(24.92332, 121.17071, "新屋", 230, "230 公尺", "新屋 / 青年路") }
-        v<View>(R.id.demoRoad).setOnClickListener { demoRoad(0.0, 0.0, "", 300, "300 公尺", "靠右 國道1號 / 台北") }
+        v<View>(R.id.demoRoad).setOnClickListener { demoRoad(0.0, 0.0, "", 300, "300 公尺", "國道1號 / 台北") }
         showDataInfo()
         Announcer.get(this)   // 先啟動語音引擎
         if (savedInstanceState == null) startIfAsked(intent)

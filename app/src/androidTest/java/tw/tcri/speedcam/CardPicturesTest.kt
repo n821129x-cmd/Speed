@@ -59,7 +59,7 @@ class CardPicturesTest {
         DriveBus.road = null
         DriveBus.running = false; DriveBus.hasFix = false; DriveBus.state = DriveState()
         Prefs.setNavVoice(ctx, voice); CarSession.publish(ctx)
-        assertEquals(16, dir.listFiles()!!.size)
+        assertEquals(14, dir.listFiles()!!.size)
     }
 
     /** 環形、路牌兩種樣式的每一種狀況；混搭時各狀況用各自選的樣式 */

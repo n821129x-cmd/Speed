@@ -199,4 +199,20 @@ class ForkTest {
         for (st in CardStyle.values()) for (m in all) for (o in CardScene(m, st).build())
             if (o is Op.Num) { val x0 = if (o.align == 0) o.x - o.maxW / 2 else if (o.align == 1) o.x else o.x - o.maxW; assertTrue("${st.label} ${o.s}", x0 >= 8 && x0 + o.maxW <= 312 && o.cy - o.size / 2 >= 0 && o.cy + o.size / 2 <= 322) }
     }
+
+    /** 箭頭圖看左右：自己畫的簡單箭頭（直線加箭尖），半透明的是不走的那條 */
+    @Test fun arrowSide() {
+        fun draw(vararg l: DoubleArray): FloatArray { val n = 40; val a = FloatArray(n * n)
+            for (s in l) for (t in 0..200) { val x = s[0] + (s[2] - s[0]) * t / 200; val y = s[1] + (s[3] - s[1]) * t / 200
+                for (dy in -2..2) for (dx in -2..2) { val k = (y * n + dy).toInt() * n + (x * n + dx).toInt(); if (k in a.indices) a[k] = maxOf(a[k], s[4].toFloat()) } }
+            return a }
+        fun l(vararg v: Double) = v
+        val stem = l(.5, .9, .5, .55, 1.0)
+        val right = arrayOf(l(.5, .55, .8, .2, 1.0), l(.6, .2, .8, .2, 1.0), l(.8, .2, .8, .4, 1.0)); val left = right.map { l(1 - it[0], it[1], 1 - it[2], it[3], 1.0) }.toTypedArray()
+        assertEquals(NavStep.Side.RIGHT, ArrowShape.side(draw(stem, *right), 40)); assertEquals(NavStep.Side.LEFT, ArrowShape.side(draw(stem, *left), 40))
+        assertEquals("不走的那條是半透明的", NavStep.Side.RIGHT, ArrowShape.side(draw(stem, *right, l(.5, .55, .2, .2, .5)), 40))
+        assertNull("直走", ArrowShape.side(draw(l(.5, .9, .5, .15, 1.0), l(.5, .15, .3, .35, 1.0), l(.5, .15, .7, .35, 1.0)), 40))
+        assertNull("兩條匯成一條", ArrowShape.side(draw(l(.25, .9, .5, .55, 1.0), l(.75, .9, .5, .55, 1.0), l(.5, .55, .5, .15, 1.0)), 40))
+        assertNull("空白", ArrowShape.side(FloatArray(1600), 40))
+    }
 }

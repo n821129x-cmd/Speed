@@ -99,6 +99,7 @@ adb shell settings put system user_rotation 0; adb shell cmd uimode night no; sl
 
 if [ "$NAV" = true ]; then
 say "走哪條：以 Google 地圖實際導航國1南向 → 台南"
+adb shell am force-stop $P; adb shell "run-as $P sed -i 's#name=\"island\" value=\"false\"#name=\"island\" value=\"true\"#' shared_prefs/speedcam.xml"; adb shell appops set $P SYSTEM_ALERT_WINDOW allow
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; adb shell input keyevent HOME
 adb shell cmd notification allow_listener $P/$P.NavListener
 adb shell cmd locale set-app-locales com.google.android.apps.maps --locales zh-TW

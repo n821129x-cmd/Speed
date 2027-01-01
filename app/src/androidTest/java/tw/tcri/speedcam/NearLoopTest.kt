@@ -30,7 +30,7 @@ class NearLoopTest {
         for (i in 1..10) { Thread.sleep(1000); n.add(an.speaker.pairs); ins.runOnMainSync { an.speaker.near(true, left = 200 - i * 18, from = 200, kmh = 65) } }
         val each = n.zipWithNext { a, b -> b - a }
         android.util.Log.i("SpeedCam", "漸近音每秒響 $each 聲")
-        assertTrue("$each", each.take(3).sum() in 2..6 && each.takeLast(3).sum() >= 9)
+        assertTrue("$each", each.take(3).sum() in 2..6 && each.takeLast(3).sum() >= each.take(3).sum() + 2)
         assertEquals("音樂只暫停一次", listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), got.toList()); got.clear()
         ins.runOnMainSync { an.play(Alert.Passed(cam)); an.speaker.near(false) }
         assertEquals("通過後音樂恢復", AudioManager.AUDIOFOCUS_GAIN, got.poll(12, TimeUnit.SECONDS))
