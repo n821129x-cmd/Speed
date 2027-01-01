@@ -117,7 +117,20 @@ class Fork(line: String) {
         return lat + (ay[i] + (ay[i + 1] - ay[i]) * t) / 111320 to lon + (ax[i] + (ax[i + 1] - ax[i]) * t) / (111320 * cos(Math.toRadians(lat)))
     }
 
-    companion object { const val LOOK = "請看路標" }
+    companion object {
+        const val LOOK = "請看路標"
+        /**
+         * 圖資沒有這個路口時用的示意圖：直走的路，加一條往左或往右岔出去的路；左右不明就只畫一條直路。
+         * 要走的是 branches 裡的 sketchMark
+         */
+        fun sketch(road: String, side: NavStep.Side?): Fork {
+            val main = "M;$LOOK;;;0,0 400,0"
+            fun out(k: Int) = "R;$LOOK;;;0,0 50,${3 * k} 45,${10 * k} 40,${24 * k} 40,${40 * k} 40,${60 * k} 60,${120 * k}"
+            val b = when (side) { null -> listOf(main); NavStep.Side.LEFT -> listOf(out(-1), main); NavStep.Side.RIGHT -> listOf(main, out(1)) }
+            return Fork("0,0,0\t0\t$road\t\t-900,0 900,0\t" + b.joinToString("\t"))
+        }
+        fun sketchMark(side: NavStep.Side?) = if (side == NavStep.Side.RIGHT) 1 else 0
+    }
 }
 
 class ForkNet(text: String) {
@@ -169,7 +182,7 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
     /** 沿路到分岔的距離 */
     var left = 0; private set
 
-    /** Google 導航的下一步；seconds = 這則通知是幾秒前收到的 */
+    /** Google 導航要提示的下一步（已由 NavRoad.road 篩過）；seconds = 這則通知是幾秒前收到的 */
     var step: NavStep? = null
     var seconds = 0L
 
@@ -180,16 +193,16 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
     fun reset() { fork = null; want = null; offSince = 0L; lostSince = 0L }
 
     /** Google 說的那個路口現在還有幾公尺；不是交流道或太久沒更新就回傳 null */
-    private fun target(kmh: Double, on: RoadSense.On): Double? {
+    private fun target(kmh: Double): Double? {
         val s = step ?: return null
         val d = s.meters ?: return null
-        if (seconds > 60 || s.raw.contains("重新規劃") || !(s.important || (on == RoadSense.On.EXPRESS && (s.action == NavStep.Action.TURN || roadOnly(s))))) return null
+        if (seconds > 60 || !s.important) return null
         return d - seconds * kmh / 3.6
     }
     private var lostSince = 0L
 
-    /** 只寫路名，例如「辛亥路二段」：人在高架上時就是要從這裡下去 */
-    private fun roadOnly(s: NavStep) = (s.action == NavStep.Action.OTHER || s.guess) && (s.meters ?: 0) > 0 && NavStep.CONTINUE.find(s.raw) == null
+    /** Google 只寫路名，例如「辛亥路二段」：要和圖上的路名對得起來才算 */
+    private fun roadOnly(s: NavStep) = (s.guess && s.place.isNotEmpty()) || s.action == NavStep.Action.AFTER
 
     fun update(f: Fix, on: RoadSense.On, level: AlertEngine.Level): Fork? {
         val gap = last != 0L && f.timeMs - last > 5000
@@ -200,14 +213,14 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
             if (a == null || a.off > 40) { if (offSince == 0L) offSince = f.timeMs } else offSince = 0L
             val beyond = a != null && a.left < 1 && Geo.distance(f.lat, f.lon, k.lat, k.lon) > 30
             // 導航關掉或改走別條：不留著舊圖。快到路口時 Google 會提早換成下一步，所以 150 公尺內照樣顯示到通過
-            val goal = target(f.kmh, on)
-            val gone = (a?.left ?: 0.0) > 150 && (goal == null || goal - a!!.left > SAME_M + 100)
+            val goal = target(f.kmh)
+            val gone = (a?.left ?: 0.0) > 150 && (goal == null || goal - a!!.left > (if (step?.guess == true) RAMP_M else SAME_M) + 100)
             if (gone) { if (lostSince == 0L) lostSince = f.timeMs } else lostSince = 0L
             if (beyond || (offSince != 0L && f.timeMs - offSince >= 3000) || (lostSince != 0L && f.timeMs - lostSince >= 5000)) reset()
             else { left = a?.left?.toInt() ?: left; return k }
         }
         val h = f.heading ?: return null
-        val goal = target(f.kmh, on)
+        val goal = target(f.kmh)
         val c = if (goal == null) null else find(f, h, on, level, goal)
         if (c == null) { want = null; return null }
         if (c.fork.id != want) { want = c.fork.id; return null }      // 連續兩次成立才顯示
@@ -221,6 +234,10 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
             it.off <= 25 && it.left > 5 && it.left <= (if (it.fork.freeway && !it.fork.ramp) freewayFrom else otherFrom)
         }
         if (hits.isEmpty()) return null
+        val s = step!!
+        fun agree(a: Fork.At) = NavMatch.match(a.fork, a.left.toInt(), s, 0, check = false).result
+        // 路名、出口編號、距離都和 Google 對得上，而且只有一個：旁邊有並行的路也不會弄錯
+        if (level == AlertEngine.Level.AUTO || level == AlertEngine.Level.ALL) hits.filter { it.off <= 15 && (abs(it.left - goal) <= 150 || (s.guess && goal - it.left in 0.0..RAMP_M)) && agree(it) == NavMatch.Result.SAME }.singleOrNull()?.let { return if (settled(it, f, h)) it else null }
         // 上面還是平面：主線要確定在上面；匝道要明顯離平面道路較遠
         val ground = net.near(f.lat, f.lon, h, RoadNet.Kind.GROUND)?.dist ?: 99.0
         fun levelOk(a: Fork.At) = when {
@@ -243,11 +260,11 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
             if (ok.any { apart(it, n) }) return null
         }
         // 同一條路上可能連續有好幾個，要挑 Google 說的那一個：路名對得上的優先，再看距離
-        val s = step!!
-        val same = ok.filter { abs(it.left - goal) <= SAME_M }.map { it to NavMatch.match(it.fork, it.left.toInt(), s, 0, check = false).result }
+        val same = ok.filter { abs(it.left - goal) <= SAME_M }.map { it to agree(it) }
             .filter { it.second != NavMatch.Result.DIFFERENT }
         val named = same.filter { it.second == NavMatch.Result.SAME }.map { it.first }
-        if (named.isEmpty() && roadOnly(s)) return null           // 只寫路名時，要和圖上的路名對得起來才算
+        // 只寫路名時，要和圖上的路名對得起來才算；剛下交流道、前面只有一個岔路而且距離相符的例外
+        if (named.isEmpty() && roadOnly(s) && !(s.action == NavStep.Action.AFTER && same.size == 1 && abs(same[0].first.left - goal) <= 80)) return null
         val c = (if (named.isNotEmpty()) named else same.map { it.first }).sortedBy { abs(it.left - goal) }.let { l ->
             // 兩個都可能、距離又差不多：分不出來就不畫
             if (named.isEmpty() && l.size > 1 && abs(l[1].left - goal) - abs(l[0].left - goal) < 60) null else l.firstOrNull()
@@ -275,6 +292,8 @@ class ForkTracker(private val forks: ForkNet, private val net: RoadNet) {
         private const val MARGIN = 14.0
         /** Google 報的距離和圖資距離差多少以內，算同一個路口。Google 一公里以上只報到 0.1 公里 */
         private const val SAME_M = 200.0
+        /** 只寫路名的出口，Google 的距離是到匝道盡頭的那條路，比分岔處遠一段匝道 */
+        private const val RAMP_M = 700.0
     }
 
     /** 兩個位置在不同的路上（線形相距 7 公尺以上） */

@@ -9,16 +9,18 @@ data class NavStep(
     val raw: String,
     /** 已經在國道或高架上（例如系統交流道轉接），此時說「接」而不是「上」 */
     val fromUp: Boolean = false,
-    /** Google 只寫路名、沒寫出口，因為人在國道或高架上而推得是要下去 */
+    /** Google 只寫路名、沒寫出口，由 GPS 位置推得是要下去；要圖資也有這個出口才算數 */
     val guess: Boolean = false
 ) {
     enum class Action(val label: String) {
-        EXIT("下交流道"), RAMP("走匝道"), FORK(""), TURN(""), OTHER("")
+        EXIT("下交流道"), RAMP("走匝道"), FORK(""), TURN(""), OTHER(""),
+        /** 下交流道之後，匝道上或匝道盡頭要走的路 */
+        AFTER("")
     }
     enum class Side { LEFT, RIGHT }
 
-    /** 交流道或岔路：變色並播語音；一般轉彎只更新畫面 */
-    val important get() = action == Action.EXIT || action == Action.RAMP || action == Action.FORK
+    /** 交流道、匝道、高架上的岔路；一般轉彎不算。能不能提示還要看人在哪裡，見 NavRoad.road */
+    val important get() = action == Action.EXIT || action == Action.RAMP || action == Action.FORK || action == Action.AFTER
 
     /** 例：靠右 下交流道、左轉、直行 */
     val instruction: String
@@ -28,6 +30,7 @@ data class NavStep(
                 Action.RAMP -> (s?.let { "靠$it " } ?: "") + (NavParser.upTarget(raw)?.let { (if (fromUp) "接" else "上") + it } ?: action.label)
                 Action.EXIT -> (s?.let { "靠$it " } ?: "") + action.label
                 Action.FORK -> s?.let { "靠$it" } ?: raw
+                Action.AFTER -> (s?.let { "靠$it " } ?: "") + "往 " + place.substringBefore('、')
                 Action.TURN -> if (raw.contains("迴轉")) "迴轉" else s?.let { "${it}轉" } ?: raw
                 Action.OTHER -> if (CONTINUE.containsMatchIn(raw)) "繼續直行" else raw
             }
@@ -35,12 +38,29 @@ data class NavStep(
 
     internal companion object {
         /** 實際格式：「沿著國道1號繼續行駛」 */
+        val VERB = Regex("靠[左右]|[左右]轉|向[左右]|匝道|交流道|匯入|併入")
         val CONTINUE = Regex("沿著?(.+?)(?:繼續)?(?:行駛|直行)|繼續直行")
     }
+
+    /** 圖上路名牌的內容：要走哪條路 */
+    val sign: NavSign
+        get() {
+            fun names(s: String) = s.split('/', '／', '、', '，').map { it.trim().removePrefix("前往").trim() }.filter { it.isNotEmpty() && !it.matches(Regex("[\\d甲乙]+")) }
+            val ex = NavParser.EXIT_NO.find(raw)
+            val all = when {
+                ex != null -> listOfNotNull(ex.groupValues[2].trim().ifEmpty { null }) + names(raw.substring(ex.range.last + 1))
+                action == Action.RAMP && NavParser.upTarget(raw) != null -> listOf(NavParser.upName(raw)) + names(raw).filter { NavParser.upTarget(it) == null && !VERB.containsMatchIn(it) }
+                action == Action.FORK && raw.contains('/') -> names(raw.replace(VERB, " "))
+                place.isNotEmpty() -> names(place)
+                else -> listOfNotNull(NavParser.upTarget(raw))
+            }.distinct()
+            return NavSign(ex?.groupValues?.get(1).orEmpty(), all.firstOrNull().orEmpty(), all.drop(1).take(2).joinToString("・"))
+        }
 
     /** 語音用：只念前兩個地名，並略過純數字的路線編號 */
     val spokenPlace: String
         get() {
+            if (action == Action.AFTER) return ""
             val m = NavParser.EXIT_NO.find(place)
             if (action == Action.RAMP && NavParser.upTarget(raw) != null) return place.split('、').filter { it.isNotEmpty() && NavParser.upTarget(it) == null && !it.matches(Regex("[\\d甲乙]+")) }.take(2).joinToString("，")
             val names = (if (m != null) place.substring(m.range.last + 1) else place)
@@ -50,6 +70,12 @@ data class NavStep(
 
     /** 判斷是否同一個路口 */
     val key get() = raw
+}
+
+/** 路名牌：出口編號、要走的路或地名、再往哪裡。例：18、大湳、桃園 */
+data class NavSign(val no: String = "", val name: String = "", val toward: String = "") {
+    val empty get() = no.isEmpty() && name.isEmpty()
+    val text get() = "$no $name".trim()
 }
 
 /**
@@ -81,6 +107,13 @@ object NavParser {
             m.value.startsWith("快速") -> "快速道路"
             else -> m.value.replace(" ", "").replace('臺', '台')
         }
+    }
+
+    /** 路牌上的寫法：「福爾摩沙高速公路」→ 國道3號，「建國高架道路」→ 建國高架 */
+    internal fun upName(raw: String): String {
+        val t = raw.substringBefore('/').replace(NavStep.VERB, " ").trim(' ', '，', ',', '上', '接', '往', '走')
+        NavMatch.ALIAS[t.split(' ')[0]]?.takeIf { it.startsWith("國道") }?.let { return it }
+        return if (upTarget(raw) == "高架" && t.length in 3..10) t.removeSuffix("道路") else upTarget(raw) ?: t
     }
 
     /** 剩餘時間、抵達時間那一類，不是路線指示 */
@@ -151,30 +184,76 @@ object NavParser {
     }
 }
 
-/** 由導航的連續步驟推得目前在國道／高架上還是平面。看不出來就回傳 null，不猜 */
+/** 由導航的連續步驟推得目前在國道／高架上還是平面，並決定哪些步驟要提示。看不出來就回傳 null，不猜 */
 class NavRoad {
-    /** 剛下交流道，接下來的路名是匝道盡頭要走的路，不是下一個出口 */
+    /** 剛下交流道，還沒走完匝道盡頭的路口 */
     private var left = false
+    /** 下交流道之後走到第幾個路口 */
+    private var after = 0
+    /** 依 Google 前後說過的話，它認為現在在上面（true）還是平面（false）；剛開始或重新規劃後是 null */
+    private var high: Boolean? = null
     private var now: NavStep? = null
+    /** 這一步最近一次報的距離；快到時 Google 會把距離拿掉 */
+    private var close = 9999
+    /** 目前走的路，取自「沿著國道1號繼續行駛」或剛走上的國道 */
+    var name = ""; private set
+
+    private fun plain(s: NavStep) = (s.action == NavStep.Action.OTHER || s.action == NavStep.Action.TURN) && (s.meters ?: 0) > 0 &&
+        !s.raw.startsWith("前往") && !s.raw.contains("重新規劃") && !s.raw.contains("目的地") && !s.raw.contains("圓環") &&
+        !NavStep.CONTINUE.containsMatchIn(s.raw) && NavParser.upTarget(s.raw) == null
 
     /**
-     * 人在國道、快速道路、高架上時，Google 有些出口只寫路名（實際錄到「2.4 公里｜辛亥路二段」「230 公尺｜新屋」），
-     * 沒有「出口」兩個字。這時下一步一定是要下去，當成下交流道提醒。
+     * 補上 Google 沒寫明的動作：
+     * 人在國道、快速道路、高架上時，有些出口只寫路名（實際錄到「2.4 公里｜辛亥路二段」），下一步一定是要下去，當成下交流道。
+     * 只有 GPS 覺得在上面、Google 沒提過時標成 guess：高架下面的平面道路也會是這樣，要圖資也有這個出口才算。
+     * 剛下交流道時，接下來兩個路口（實際錄到「230 公尺｜新屋」「50 公尺｜青年路」）就是下去之後要走的路。
      */
     fun real(s: NavStep, on: RoadSense.On?): NavStep {
-        if (on != RoadSense.On.EXPRESS || left || (s.meters ?: 0) <= 0 || s.raw.startsWith("前往") || s.raw.contains("重新規劃") || s.raw.contains("目的地")) return s
-        if (s.action != NavStep.Action.OTHER || NavStep.CONTINUE.containsMatchIn(s.raw) || NavParser.upTarget(s.raw) != null || s.raw.contains("圓環")) return s
-        return s.copy(action = NavStep.Action.EXIT, place = s.raw.split('/').joinToString("、") { it.trim() }, guess = true)
+        if (!plain(s)) return s
+        val names = s.place.ifEmpty { s.raw.replace(NavStep.VERB, " ").split('/').map { it.trim(' ', '，', ',', '走', '往') }.filter { it.isNotEmpty() }.joinToString("、") }
+        if (left) return if (after in 1..2 && names.isNotEmpty()) s.copy(action = NavStep.Action.AFTER, place = names) else s
+        if (on == RoadSense.On.GROUND || high == false || (high == null && on != RoadSense.On.EXPRESS)) return s
+        return s.copy(action = NavStep.Action.EXIT, place = names, guess = high != true)
+    }
+
+    /** 要不要提示這一步：只有國道、快速道路、高架的上下與岔路，以及剛下來要走哪條。平面道路的轉彎、靠左靠右都不提示 */
+    fun road(s: NavStep, on: RoadSense.On?): NavStep? {
+        if (s.meters == null || s.raw.startsWith("前往") || s.raw.contains("重新規劃")) return null
+        val r = real(s, on); val up = high ?: (on == RoadSense.On.EXPRESS)
+        val ok = when (r.action) {
+            NavStep.Action.EXIT -> up || r.raw.contains("交流道") || NavParser.EXIT_NO.containsMatchIn(r.raw)
+            NavStep.Action.RAMP -> up || NavParser.upTarget(r.raw) != null || r.raw.contains("交流道") || r.raw.contains("匝道")
+            NavStep.Action.FORK -> up || left || NavParser.upTarget(r.raw) != null
+            NavStep.Action.AFTER -> true
+            else -> false
+        }
+        return if (ok) r else null
     }
 
     /** sense：GPS 判斷目前在上面還是平面 */
     fun next(s: NavStep?, sense: RoadSense.On?) {
         val p = now
-        if (s == null) left = false
-        else if (p != null && s.raw != p.raw && !s.raw.contains("重新規劃")) {
-            if (real(p, sense).action == NavStep.Action.EXIT) left = true
-            if (NavStep.CONTINUE.containsMatchIn(s.raw) || NavParser.upTarget(s.raw) != null || NavParser.EXIT_NO.containsMatchIn(s.raw) || sense == RoadSense.On.GROUND) left = false
+        if (s == null) { left = false; after = 0; name = ""; high = null }
+        else {
+            val said = NavStep.CONTINUE.find(s.raw)?.groupValues?.get(1)?.trim().orEmpty()
+            if (p != null && s.raw != p.raw) {
+                val done = close <= 500             // 開到了才換下一步；還很遠就換掉的是重新規劃
+                val was = real(p, sense)
+                when {
+                    s.raw.contains("重新規劃") -> { left = false; after = 0; high = null }
+                    !done -> {}
+                    left -> if (++after > 2) { left = false; after = 0; high = false }
+                    was.action == NavStep.Action.EXIT && !was.guess -> { left = true; after = 1; high = false; name = "" }
+                    was.action == NavStep.Action.RAMP && NavParser.upTarget(p.raw) != null -> { high = true; name = NavParser.upName(p.raw) }
+                    plain(p) -> { high = false; name = "" }
+                }
+            }
+            if (said.isNotEmpty()) { high = NavParser.upTarget(said) != null; name = said.split(' ')[0] }
+            if (NavParser.EXIT_NO.containsMatchIn(s.raw)) high = true
+            if (said.isNotEmpty() || NavParser.upTarget(s.raw) != null || NavParser.EXIT_NO.containsMatchIn(s.raw)) { left = false; after = 0 }
         }
+        if (s?.raw != p?.raw) close = 9999
+        s?.meters?.let { close = it }
         now = s
         next(s)
     }
@@ -209,11 +288,11 @@ class NavAnnouncer {
         }
         if (d == null) return null
         last = d
-        if (!s.important) return null
+        if (!s.important || (s.action == NavStep.Action.AFTER && d > 300)) return null
         val t = STAGES.firstOrNull { d <= it } ?: return null
         if (t in said) return null
         said.addAll(STAGES.filter { it >= t })
-        val what = s.instruction.replace(" ", "，") + if (s.spokenPlace.isEmpty()) "" else "，${s.spokenPlace}"
+        val what = s.instruction.replace("往 ", "往").replace(" ", "，") + if (s.spokenPlace.isEmpty()) "" else "，${s.spokenPlace}"
         return when (t) {
             300 -> what
             else -> "前方 ${if (d >= 1000) "%.1f".format(java.util.Locale.US, d / 1000.0).removeSuffix(".0") + " 公里" else "$d 公尺"}，$what"

@@ -15,16 +15,6 @@
         <tw.tcri.speedcam.ForkView android:id="@+id/imgFork" android:layout_width="match_parent" android:layout_height="wrap_content" android:adjustViewBounds="true" android:contentDescription="前方道路圖" />
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/cardNav" style="@style/Card" android:visibility="gone" android:padding="10dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-            <ImageView android:id="@+id/imgNav" android:layout_width="84dp" android:layout_height="84dp" android:background="@drawable/art_tile" android:importantForAccessibility="no" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                <TextView android:id="@+id/tvNav" style="@style/H" android:textSize="19sp" android:layout_width="match_parent" android:layout_height="wrap_content" />
-                <TextView android:id="@+id/tvNavPlace" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" />
-            </LinearLayout>
-        </LinearLayout>
-    </LinearLayout>
-
     <!-- 測速：和 Android Auto 小卡片一樣，色塊加大字，不用圖片。底色由 MainActivity 設定 -->
     <LinearLayout android:id="@+id/cardAlert" style="@style/Card">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="84dp" android:gravity="center">

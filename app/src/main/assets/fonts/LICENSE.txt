@@ -2,7 +2,6 @@
 
 ring.ttf：Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 sign.ttf：Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)
-road.ttf：Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com), with reserved font name "Saira".
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

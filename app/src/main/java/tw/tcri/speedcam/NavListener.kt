@@ -105,8 +105,15 @@ class NavListener : NotificationListenerService() {
 object NavBus {
     private var last: NavStep? = null
     private var pic: Bitmap? = null
-    /** 還沒開始提醒時一律當作沒有導航；一啟動就接上最近的一步 */
-    val step get() = if (DriveBus.running) last?.let { road.real(it, sense) } else null
+    /**
+     * 要提示的下一步：只有國道、快速道路、高架的上下與岔路，平面道路的轉彎都不算。
+     * 還沒開始提醒、Google 地圖沒在導航、或很久沒更新時都是 null。
+     */
+    val step get() = if (DriveBus.running && age() < STALE_S) last?.let { guide.road(it, sense) } else null
+    /** 從 Google 的箭頭圖看出來的左右；看不出來就是 null */
+    var iconSide: NavStep.Side? = null; private set
+    /** 目前走的路，Google 有寫才有 */
+    val road get() = guide.name
     /** Google 正在導航，但通知裡沒有路名與距離（Android 16 以後的「即時更新」）。從什麼時候開始 */
     private var blindSince = 0L
     /** 持續 10 秒以上才算，剛開始導航時會短暫沒有內容 */
@@ -130,25 +137,27 @@ object NavBus {
     }
     val icon get() = if (DriveBus.running) pic else null
     private val voice = NavAnnouncer()
-    private val road = NavRoad()
+    private val guide = NavRoad()
+    private const val STALE_S = 180L
     private var at = 0L
     /** GPS 判斷的位置；只靠時速猜的不算 */
     private val sense get() = DriveBus.state.let { if (it.on == RoadSense.On.EXPRESS && !it.sure) null else it.on }
     /** 這則通知是幾秒前收到的 */
     fun age() = (android.os.SystemClock.elapsedRealtime() - at) / 1000
-    val rerouting get() = step?.raw?.contains("重新規劃") == true
     /** 導航文字推得目前在上面還是平面 */
-    val on get() = road.on
+    val on get() = guide.on
     /** 上一個不同的步驟還在國道或高架上。通知執行緒會讀 */
     @Volatile var wasUp = false; private set
 
     fun set(ctx: Context, s: NavStep?, i: Bitmap?, blind: Boolean = false) {
         if (!blind) blindSince = 0L
-        road.next(s, sense)
+        guide.next(s, sense)
+        iconSide = i?.let { ArrowSide.of(it) }
         last = s; pic = i; at = android.os.SystemClock.elapsedRealtime()
-        if (s == null || s.action == NavStep.Action.TURN) wasUp = false else if (road.up) wasUp = true
+        if (s == null || s.action == NavStep.Action.TURN) wasUp = false else if (guide.up) wasUp = true
         if (!DriveBus.running) return
-        step?.let { voice.next(it) }?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused && DriveBus.road?.match?.result != NavMatch.Result.DIFFERENT) Announcer.get(ctx).nav(it) }
+        // 只靠 GPS 推得要下去的，圖上確認有這個出口才出聲
+        step?.takeIf { !it.guess || DriveBus.road?.sign == it.sign }?.let { voice.next(it) }?.let { if (Prefs.navVoice(ctx) && !DriveBus.paused) Announcer.get(ctx).nav(it) }
         DriveBus.notifyChanged()
         CarSession.publish(ctx)
     }

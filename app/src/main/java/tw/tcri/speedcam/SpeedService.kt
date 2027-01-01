@@ -101,7 +101,7 @@ class SpeedService : Service(), LocationListener {
     private val redrawIsland: () -> Unit = {
         island?.let {
             it.visibility = if (DriveBus.appVisible) android.view.View.GONE else android.view.View.VISIBLE   // 不重複顯示
-            it.set(DriveBus.state, DriveBus.hasFix, NavBus.step)
+            it.set(DriveBus.state, DriveBus.hasFix, Card.road(DriveBus.state))
         }
     }
     private var prev: Location? = null
@@ -126,7 +126,7 @@ class SpeedService : Service(), LocationListener {
         CameraRepo.autoUpdate(this)
         RoadNet.get(this)   // 先在背景載入國道線形
         Approach.get(this)
-        if (Prefs.roadPicture(this)) ForkNet.get(this)
+        ForkNet.get(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -182,7 +182,7 @@ class SpeedService : Service(), LocationListener {
             if (DriveBus.hasFix && android.os.SystemClock.elapsedRealtime() - lastFixAt > GPS_LOST_MS) {
                 DriveBus.hasFix = false
                 announcer.speaker.near(false)
-                tracker?.reset(); DriveBus.road = null      // 不留舊圖
+                guide?.reset(); DriveBus.road = null      // 不留舊圖
                 DriveBus.status = "GPS 訊號中斷（隧道或高架下）"
                 publish()
             }
@@ -223,7 +223,7 @@ class SpeedService : Service(), LocationListener {
         if (DriveBus.paused) {
             announcer.speaker.near(false)
             DriveBus.state = DriveState(speed = kmh.roundToInt())
-            tracker?.reset(); DriveBus.road = null
+            guide?.reset(); DriveBus.road = null
             DriveBus.hasFix = true
             DriveBus.status = "提醒已停止，只顯示時速"
             publish()
@@ -252,8 +252,8 @@ class SpeedService : Service(), LocationListener {
                 is Alert.Approach -> if (it.cam.kind == Kind.BAY) 0 else 6
             }
         }
-        if (top != null) announcer.play(top, passed = top !is Alert.Passed && alerts.any { it is Alert.Passed })
-        announcer.speaker.near(state.near)
+        if (top != null) announcer.play(top, passed = top !is Alert.Passed && alerts.any { it is Alert.Passed }, over = state.over)
+        announcer.speaker.near(state.near, left = state.meters, from = Prefs.nearDistance(this), kmh = state.speed)
 
         DriveBus.state = state
         DriveBus.hasFix = true
@@ -261,27 +261,17 @@ class SpeedService : Service(), LocationListener {
         publish()
     }
 
-    private var tracker: ForkTracker? = null
+    private var guide: RoadGuide? = null
 
-    /** 前方道路圖（設定選用時才算） */
+    /** 前方交流道：只有 Google 地圖導航中才有 */
     private fun updateRoad(f: Fix, s: DriveState) {
-        val fn = if (Prefs.roadPicture(this)) ForkNet.get(this) else null
-        val rn = RoadNet.get(this)
-        if (fn == null || rn == null) { tracker = null; DriveBus.road = null; return }
-        val t = tracker ?: ForkTracker(fn, rn).also { tracker = it }
-        t.freewayFrom = Prefs.forkFar(this); t.otherFrom = Prefs.forkNear(this)
-        t.step = NavBus.step; t.seconds = NavBus.age()
-        val k = t.update(f, s.on ?: RoadSense.On.UNKNOWN, Prefs.level(this))
+        val fn = ForkNet.get(this); val rn = RoadNet.get(this)
+        if (fn == null || rn == null) return
+        val g = guide ?: RoadGuide(fn, rn).also { guide = it }
+        g.freewayFrom = Prefs.forkFar(this); g.otherFrom = Prefs.forkNear(this)
         val old = DriveBus.road
-        DriveBus.road = if (k == null) null else {
-            val m = NavMatch.match(k, t.left, NavBus.step, NavBus.age())
-            val same = old?.fork === k
-            // Google 說的就是這個路口時才更新動作文字；快到時 Google 會提早換下一步，保留原本的
-            val title = NavBus.step?.takeIf { s -> !same || (s.meters.let { it != null && kotlin.math.abs(it - t.left) <= 300 }) }?.let { if (it.action == NavStep.Action.OTHER) "往 ${it.raw.removePrefix("前往")}" else it.instruction } ?: old?.title.orEmpty()
-            // 同一個路口確認過就保留，直到 Google 重新規劃或說法改變
-            RoadPic(k, t.left, if (m.result == NavMatch.Result.NONE && same && !NavBus.rerouting) old!!.match else m, title)
-        }
-        if (DriveBus.road?.key != old?.key) android.util.Log.i("SpeedCam", "道路圖 " + (DriveBus.road?.let { "${it.fork.road} → ${it.fork.branches.joinToString("｜") { b -> b.label }}，${it.left} 公尺，${it.match.result}" } ?: "收起"))
+        DriveBus.road = g.update(f, s.on ?: RoadSense.On.UNKNOWN, Prefs.level(this), NavBus.step, NavBus.age(), NavBus.iconSide, NavBus.road)
+        if (DriveBus.road?.key != old?.key) android.util.Log.i("SpeedCam", "交流道 " + (DriveBus.road?.let { "${it.road} → ${it.sign.text}（${it.title}），${it.left} 公尺，${if (it.fork.lat == 0.0) "示意圖" else "圖資"}" } ?: "收起"))
     }
 
     override fun onProviderDisabled(provider: String) {

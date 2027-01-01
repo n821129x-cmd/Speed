@@ -45,7 +45,7 @@ class ForkTest {
             while (x < l) {
                 nx = nx * .95 + r.nextGaussian() * noise; ny = ny * .95 + r.nextGaussian() * noise
                 val la = a.first + (b.first - a.first) * x / l; val lo = a.second + (b.second - a.second) * x / l
-                t.step = step?.invoke(la, lo) ?: goal?.let { says(it, pick, la, lo) }
+                t.step = (step?.invoke(la, lo) ?: goal?.let { says(it, pick, la, lo) })?.let { NavRoad().road(it, on) }
                 each(t.update(Fix(ms, la + ny / 111320, lo + nx / 101000, kmh, h), on, level), t, la, lo)
                 ms += 1000; x += kmh / 3.6
             }
@@ -153,29 +153,50 @@ class ForkTest {
 
     /** 每一張圖都畫得出來，路名牌不超出畫面 */
     @Test fun everySceneBuilds() {
-        for (f in forks.forks) for ((w, h) in listOf(320 to 320, 360 to 440)) for (o in ForkScene(f, w, h, 0).build()) {
+        for (f in forks.forks) for ((w, h) in listOf(320 to 320, 360 to 440)) for (o in ForkScene(f, w, h, 0, NavSign("18", "平鎮系統", "國道1號")).build()) {
             if (o is Op.Poly) assertTrue(f.id, o.pts.all { it.isFinite() })
-            if (o is Op.Label) assertTrue(f.id, o.cx in 0f..w.toFloat() && o.cy in 0f..h.toFloat())
+            if (o is Op.Num) assertTrue(f.id, o.x in 0f..w.toFloat() && o.cy in 0f..h.toFloat())
         }
     }
 
-    /** 車機卡片：出口編號、地名、動作要抓對；三種樣式的每個狀況都排得出來，而且不超出畫面 */
+    /** 路名牌：出口編號、要走的路、再往哪裡 */
+    @Test fun signSaysWhichRoad() {
+        fun sign(a: String, b: String, on: RoadSense.On = UP) = NavRoad().road(NavParser.parse(a, b)!!, on)!!.sign
+        assertEquals(NavSign("18", "大湳", "桃園"), sign("600 公尺", "18 大湳 號出口 / 桃園"))
+        assertEquals(NavSign("324", "大灣", "臺南"), sign("800 公尺", "324 號出口 大灣 / 臺南 / 180"))
+        assertEquals(NavSign("18", "平鎮系統", "國道1號・新竹"), sign("4.9 公里", "18 平鎮系統 號出口 國道1號  / 新竹"))
+        assertEquals(NavSign("", "國道1號", "台北"), sign("900 公尺", "國道1號 / 台北", RoadSense.On.GROUND))
+        assertEquals(NavSign("", "國道2號", "桃園機場・大園"), sign("250 公尺", "靠左 國道2號 / 桃園機場 / 大園"))
+        assertEquals(NavSign("", "辛亥路二段", ""), sign("400 公尺", "辛亥路二段"))
+    }
+
+    /** 平面道路的轉彎、靠左靠右都不提示；只有國道、快速道路、高架 */
+    @Test fun nothingOnOrdinaryRoads() {
+        fun road(b: String, on: RoadSense.On?) = NavRoad().road(NavParser.parse("200 公尺", b)!!, on)
+        for (b in listOf("右轉走 介壽路二段", "靠左行駛", "靠右走 中正路", "介壽路二段", "在圓環走第 2 個出口", "沿著興豐路繼續行駛", "目的地在右側")) for (on in listOf(RoadSense.On.GROUND, RoadSense.On.UNKNOWN, null)) assertNull("$b $on", road(b, on))
+        for (b in listOf("國道1號 / 台北", "靠右上國道2號", "台66線", "建國高架道路")) assertNotNull(b, road(b, RoadSense.On.GROUND))
+        for (b in listOf("靠左行駛", "辛亥路二段", "18 大湳 號出口 / 桃園")) assertNotNull(b, road(b, UP))
+    }
+
+    /** 示意圖：圖資沒有的路口也有綠色導引和會動的箭頭；左右不明就不畫岔路 */
+    @Test fun sketchHasMovingArrow() {
+        for (side in listOf(null, NavStep.Side.LEFT, NavStep.Side.RIGHT)) for ((w, h) in listOf(320 to 320, 360 to 440)) {
+            val k = Fork.sketch("國道1號", side); val p = RoadPic(k, 300, Fork.sketchMark(side), NavSign("", "國道2號"), "", "國道1號")
+            assertEquals(side, p.side)
+            val s = ForkScene(k, w, h, p.mark, p.sign); s.build(); assertTrue(s.moving)
+            val x = s.arrows(.5f).map { (it as Op.Poly).pts.filterIndexed { i, _ -> i % 2 == 0 }.average() }
+            if (side == null) assertTrue(x.all { kotlin.math.abs(it - w / 2) < 8 }) else assertTrue("$side ${x.last()}", (x[5] < w / 2) == (side == NavStep.Side.LEFT))
+        }
+    }
+
+    /** 車機卡片兩種樣式的每個狀況都排得出來，而且不超出畫面 */
     @Test fun carCardStyles() {
-        fun nav(a: String, b: String) = CardModel.of(NavParser.parse(a, b)!!, 90)
-        fun three(m: CardModel) = Triple(m.exitNo, m.place, m.side)
-        assertEquals(Triple("324", "大灣", NavStep.Side.RIGHT), three(nav("800 公尺", "靠右下交流道 324 號出口 大灣 / 臺南 / 180")))
-        assertEquals(Triple("67", "幼獅", null), three(nav("1.9 公里", "67 幼獅 號出口 / 幼獅工業區")))
-        assertEquals(Triple("18", "平鎮系統", null), three(nav("4.9 公里", "18 平鎮系統 號出口 國道1號  / 新竹")))
-        assertEquals("上國道1號", nav("900 公尺", "國道1號").place)
-        assertEquals("國道1號", nav("900 公尺", "靠左 國道1號").place)
         val cam = Cam("c", Kind.FIXED, "x", 0.0, 0.0, 110, null); val sec = cam.copy(kind = Kind.SECTION, lengthM = 8300)
         assertEquals("一出現時是滿的", 1.0, CardModel.of(DriveState(60, cam, 520, 500)).left, 1e-9)
         assertEquals(.4, CardModel.of(DriveState(60, cam, 200, 500)).left, 1e-9)
         val all = listOf(CardModel.idle(null, "等待 GPS"), CardModel.idle(128, "沒有測速"), CardModel.idle(0, "已停止", dim = true), CardModel.of(DriveState(9, cam.copy(limit = null), 1000, 1000)), CardModel.of(DriveState(188, cam, 1, 500, true, 110, near = true)),
-            CardModel.of(DriveState(108, null, 0, 1, true, 90, SectionState(sec, 104.0, 100.0, 8300.0, null))), CardModel.of(DriveState(96, passed = cam)), nav("50 公尺", "靠左行駛"), nav("2.0 公里", "18 平鎮系統 號出口 國道1號  / 新竹"), nav("300 公尺", "福爾摩沙高速公路"))
-        for (st in CardStyle.values()) for (m in all) for (tick in 0..2) for (o in CardScene(m, st).build()) {
+            CardModel.of(DriveState(108, null, 0, 1, true, 90, SectionState(sec, 104.0, 100.0, 8300.0, null))), CardModel.of(DriveState(96, passed = cam)))
+        for (st in CardStyle.values()) for (m in all) for (o in CardScene(m, st).build())
             if (o is Op.Num) { val x0 = if (o.align == 0) o.x - o.maxW / 2 else if (o.align == 1) o.x else o.x - o.maxW; assertTrue("${st.label} ${o.s}", x0 >= 8 && x0 + o.maxW <= 312 && o.cy - o.size / 2 >= 0 && o.cy + o.size / 2 <= 322) }
-            if (o is Op.Poly) assertTrue(o.pts.all { it.isFinite() })
-        }
     }
 }

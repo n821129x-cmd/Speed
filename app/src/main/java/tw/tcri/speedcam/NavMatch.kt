@@ -14,7 +14,7 @@ object NavMatch {
     private const val NEAR_M = 150
     private val USELESS = Regex("重新規劃|迴轉|繼續直行|沿著?.+(?:行駛|直行)")
     /** Google 用詞 -> 圖資用詞 */
-    private val ALIAS = mapOf(
+    internal val ALIAS = mapOf(
         "福爾摩沙高速公路" to "國道3號", "中山高速公路" to "國道1號", "建國高架道路" to "建國快速道路",
         "蔣渭水高速公路" to "國道5號", "水沙連高速公路" to "國道6號"
     )

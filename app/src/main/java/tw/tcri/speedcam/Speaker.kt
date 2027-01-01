@@ -124,7 +124,7 @@ class Speaker(private val ctx: Context) {
 
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
-    private var pending = 0
+    @Volatile private var pending = 0
     private var held = false
     private fun request(gain: Int) = AudioFocusRequest.Builder(gain).setAudioAttributes(attrs).build()
     private val pauseMusic = request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -163,37 +163,76 @@ class Speaker(private val ctx: Context) {
         }
     }
 
-    // ---------- 第二段提醒：兩聲一組，一直重複到通過 ----------
+    // ---------- 第二段提醒：漸近音越近越急，其他風格兩聲一組，一直響到通過 ----------
 
     private var looping = false
     /** 正在第二段距離內，兩聲重複中 */
     val nearing get() = looping
     /** 最近一次確認還在接近的時間；定位中斷就會停 */
-    private var loopSeen = 0L
+    @Volatile private var loopSeen = 0L
     private var lastPair = 0L
-    /** 這一輪重複了幾組，測試用 */
-    var pairs = 0; private set
+    /** 這一輪重複了幾組（漸近音是響了幾聲），測試用 */
+    @Volatile var pairs = 0; private set
 
     /** 設定頁示範中：行車的狀態先不要蓋掉示範 */
     private var demoing = false
 
-    /** 每次定位呼叫一次：還在第二段距離內就傳 true，通過、轉走、暫停傳 false */
-    fun near(on: Boolean, demo: Boolean = false) {
+    /**
+     * 每次定位呼叫一次：還在第二段距離內就傳 true，通過、轉走、暫停傳 false。
+     * 漸近音要知道還有多遠：left 公尺、從 from 公尺開始、時速 kmh
+     */
+    fun near(on: Boolean, demo: Boolean = false, left: Int = 0, from: Int = 200, kmh: Int = 0) {
         if (demoing && looping && !demo) return
         demoing = demo
         if (!on || Prefs.sound(ctx) == Prefs.SOUND_OFF) { stopLoop(); return }
         loopSeen = android.os.SystemClock.elapsedRealtime()
+        gap = Gap(left, maxOf(1, from), kmh, loopSeen)
         if (looping) return
         looping = true; pairs = 0
-        main.post(loop)
+        if (Prefs.tone(ctx) == Tone.RADAR) startRadar() else main.post(loop)
+    }
+
+    private class Gap(val left: Int, val from: Int, val kmh: Int, val at: Long) {
+        /** 1 = 剛進入，0 = 到了。兩次定位之間用時速推算，節奏才會平順 */
+        fun far(now: Long) = ((left - kmh / 3.6 * (now - at) / 1000) / from).coerceIn(0.0, 1.0)
+    }
+    @Volatile private var gap = Gap(0, 1, 0, 0L)
+    @Volatile private var radarOn = false
+
+    /** 漸近音用一條連續的聲音播，不是一聲一聲開關：車機切換音源才不會吃掉開頭，快的時候也不會亂掉 */
+    private fun startRadar() {
+        radarOn = true
+        holdMusic(3000)
+        val volume = Prefs.gain(ctx); val head = maxOf(0L, chimeEnds - loopSeen) + Chime.LEAD_MS
+        kotlin.concurrent.thread(name = "radar", priority = Thread.MAX_PRIORITY) {
+            val r = Radar(); val n = r.rate / 50; var t: AudioTrack? = null
+            try {
+                val size = maxOf(n * 2 * 6, AudioTrack.getMinBufferSize(r.rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT))
+                t = AudioTrack.Builder().setAudioAttributes(attrs)
+                    .setAudioFormat(AudioFormat.Builder().setSampleRate(r.rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(size).build()
+                t.setVolume(volume); t.play()
+                var quiet = (head / 20).toInt()                 // 等前一個提示音響完
+                while (radarOn) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - loopSeen > 3000) { main.post { stopLoop() }; break }
+                    val b = if (quiet-- > 0) ShortArray(n) else r.block(n, gap.far(now), if (pending > 0) .4f else 1f)
+                    pairs = r.count
+                    if (t.write(b, 0, n) < 0) break
+                }
+                t.write(ShortArray(size / 2), 0, size / 2)      // 把最後一聲播完再關
+                t.stop()
+            } catch (e: Exception) { android.util.Log.w("SpeedCam", "漸近音播放失敗", e) }
+            finally { runCatching { t?.release() } }
+        }
     }
 
     private fun stopLoop() {
         if (!looping) return
-        looping = false
+        looping = false; radarOn = false
         main.removeCallbacks(loop)
         main.removeCallbacks(release); main.postDelayed(release, maxOf(0L, chimeEnds - android.os.SystemClock.elapsedRealtime()) + 900)
-        android.util.Log.i("SpeedCam", "靠近提示音結束，重複 $pairs 組")
+        android.util.Log.i("SpeedCam", "靠近提示音結束，響了 $pairs 次")
     }
 
     private val loop = object : Runnable {

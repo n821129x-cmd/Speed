@@ -10,19 +10,20 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tanh
 
-/** 提示音風格。鋼琴是真的琴音（見 assets/piano），1 到 3 越來越低；「廣播」是合成的；最後一個是嗶聲 */
+/** 提示音風格。「漸近音」像雷達，靠近時越來越急（見 Radar）；鋼琴是真的琴音（見 assets/piano），1 到 3 越來越低；「廣播」是合成的；最後一個是嗶聲 */
 enum class Tone(
     val label: String,
     /** 降幾個半音、起音秒、衰減秒、節奏倍率、各諧波、壓縮 */
     val down: Int, val attack: Double, val decay: Double, val pace: Double, val harm: DoubleArray, val drive: Double
 ) {
+    RADAR("漸近音", -7, .006, .12, .55, doubleArrayOf(1.0, .35, .12), 2.2),
     PIANO1("鋼琴1", 7, 0.0, 0.0, 1.0, doubleArrayOf(), 1.5),
     PIANO2("鋼琴2", 12, 0.0, 0.0, 1.1, doubleArrayOf(), 1.5),
     PIANO3("鋼琴3", 17, 0.0, 0.0, 1.2, doubleArrayOf(), 1.5),
     SOFT("廣播", 12, .045, .95, 1.80, doubleArrayOf(1.0, .45, .18, .07), 2.3),
     BEEP("嗶聲", 0, 0.0, 0.0, 1.0, doubleArrayOf(), 1.0);
 
-    val piano get() = this <= PIANO3
+    val piano get() = this in PIANO1..PIANO3
 }
 
 /** 算好的聲音。cueMs = 語音或下一個聲音從哪裡接著講，其餘是尾音 */
@@ -101,8 +102,8 @@ enum class Chime(private val bell: List<Bell>, private vararg val beeps: IntArra
         while (size > 0 && abs(out[size - 1].toInt()) < 190) size--
         val tail = min(size, rate * 15 / 100)
         for (n in 1..tail) out[size - n] = (out[size - n] * (n - 1) / tail).toShort()
-        val hold = if (this == NEAR) 300 else if (this == OVER) 450 else if (t.piano) 600 else (t.decay * 700).toInt()
-        return Sound(out.copyOf(size), starts.last() * 1000 / rate + hold, rate)
+        val hold = if (t == Tone.RADAR) 260 else if (this == NEAR) 300 else if (this == OVER) 450 else if (t.piano) 600 else (t.decay * 700).toInt()
+        return Sound(out.copyOf(size), min(size * 1000 / rate, starts.last() * 1000 / rate + hold), rate)
     }
 
     companion object {

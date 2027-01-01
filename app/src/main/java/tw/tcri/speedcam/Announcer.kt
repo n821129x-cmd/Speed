@@ -24,8 +24,8 @@ class Announcer private constructor(ctx: Context) {
     /** 已發出的告警數，測試用 */
     var played = 0; private set
 
-    /** passed = 同一秒剛好也通過了測速點：先響通過的連音，再播這個告警 */
-    fun play(a: Alert, passed: Boolean = false) {
+    /** passed = 同一秒剛好也通過了測速點：先響通過的連音，再播這個告警；over = 現在超速 */
+    fun play(a: Alert, passed: Boolean = false, over: Boolean = false) {
         played++
         val mode = Prefs.sound(app)
         val warn = a is Alert.Overspeed || a is Alert.SectionOver
@@ -33,7 +33,9 @@ class Announcer private constructor(ctx: Context) {
         android.util.Log.i("SpeedCam", "ALERT ${text(a)}")
         if (mode == Prefs.SOUND_OFF) return
         // 靠近測速點時又超速：只插一句短的，兩聲提示音才能繼續響到通過
-        if (a is Alert.Overspeed && speaker.nearing && mode == Prefs.SOUND_VOICE) { speaker.say("超速，請減速", urgent = true); return }
+        if (a is Alert.Overspeed && speaker.nearing && mode == Prefs.SOUND_VOICE) { speaker.say("您已超速", urgent = true); return }
+        // 漸近音開始時直接進入，不必先響別的
+        if (a is Alert.Near && Prefs.tone(app) == Tone.RADAR) { if (mode == Prefs.SOUND_VOICE) speaker.say(text(a)); return }
         speaker.chime(listOfNotNull(Chime.PASSED.takeIf { passed }, Chime.of(a)))
         // 避車彎很密（國5 約每 600 公尺一處），90 秒內只講一次，其餘用短嗶聲
         if (a is Alert.Approach && a.cam.kind == Kind.BAY) {
@@ -41,7 +43,7 @@ class Announcer private constructor(ctx: Context) {
             if (lastBay != 0L && now - lastBay < 90_000) return
             lastBay = now
         }
-        if (mode == Prefs.SOUND_VOICE) speaker.say(text(a), urgent = a is Alert.Overspeed)
+        if (mode == Prefs.SOUND_VOICE) speaker.say(text(a) + if (over && a is Alert.Approach && a.cam.kind != Kind.BAY) "，您已超速" else "", urgent = a is Alert.Overspeed)
     }
 
     /** 交流道／岔路語音 */
@@ -68,21 +70,21 @@ class Announcer private constructor(ctx: Context) {
         /** 全 App 共用一個，避免重複啟動語音引擎 */
         fun get(ctx: Context): Announcer = one ?: Announcer(ctx).also { one = it }
 
-        private fun lim(l: Int?) = l?.let { "，速限 $it" } ?: ""
+        private fun lim(l: Int?) = l?.let { "，速限 $it 公里" } ?: ""
 
         fun text(a: Alert): String = when (a) {
             is Alert.Approach -> {
                 val m = (a.meters + 25) / 50 * 50
-                val head = if (m >= 50) "前方 $m 公尺，" else "前方，"
+                val head = if (m >= 50) "前方 $m 公尺有" else "前方有"
                 head + when (a.cam.kind) {
-                    Kind.FIXED -> (if (a.cam.road == Road.UP) "高架，" else if (a.cam.road == Road.EXPRESS && a.cam.stacked) "平面主線，" else "") + "測速照相"
+                    Kind.FIXED -> (if (a.cam.road == Road.UP) "高架" else if (a.cam.road == Road.EXPRESS && a.cam.stacked) "平面主線" else "") + "測速照相"
                     Kind.SECTION -> "區間測速"
                     Kind.BAY -> "避車彎，可能有臨時測速"
                 } + lim(a.cam.limit)
             }
             is Alert.Near -> "前方 ${maxOf(50, (a.meters + 25) / 50 * 50)} 公尺"      // 種類和速限第一次已經講過；講短一點，兩聲才能接著一直響
-            is Alert.Overspeed -> "超速，目前 ${a.speed}，速限 ${a.limit}，請減速"
-            is Alert.Passed -> "已通過測速點"
+            is Alert.Overspeed -> "您已超速，目前 ${a.speed}，速限 ${a.limit} 公里"
+            is Alert.Passed -> "您已通過測速照相"
             is Alert.SectionEnter -> "進入區間測速，全長 " +
                     String.format(Locale.US, "%.1f", (a.cam.lengthM ?: 0) / 1000.0) + " 公里" + lim(a.cam.limit)
             is Alert.SectionOver -> "區間平均 ${a.avg}，超過速限 ${a.limit}，" +
@@ -108,8 +110,8 @@ object Prefs {
     /** 提示音大小：小、中、大 */
     fun volume(c: Context) = sp(c).getInt("volume", 2).coerceIn(0, 2)
     fun setVolume(c: Context, v: Int) = put(c, "volume", v)
-    /** 提示音風格，預設中間那種鋼琴。存名稱，日後增減選項才不會錯位 */
-    fun tone(c: Context) = Tone.values().firstOrNull { it.name == sp(c).getString("toneName", null) } ?: Tone.PIANO2
+    /** 提示音風格，預設漸近音。存名稱，日後增減選項才不會錯位 */
+    fun tone(c: Context) = Tone.values().firstOrNull { it.name == sp(c).getString("toneName", null) } ?: Tone.RADAR
     fun setTone(c: Context, v: Int) = sp(c).edit().putString("toneName", Tone.values()[v].name).apply()
     fun gain(c: Context) = floatArrayOf(0.15f, 0.4f, 1f)[volume(c)]
     /** 播報時的音樂：false = 暫停（原本），true = 變小聲繼續放 */
@@ -122,7 +124,7 @@ object Prefs {
     val NEAR = listOf(100, 200, 300, 0)
     fun nearDistance(c: Context) = sp(c).getInt("near", 200).let { if (it in NEAR) it else 200 }
     fun setNearDistance(c: Context, v: Int) = put(c, "near", v)
-    /** 車機卡片樣式：整套用同一種，或三種狀況各選一種 */
+    /** 車機卡片樣式：整套用同一種，或平常、測速各選一種 */
     fun cardMix(c: Context) = sp(c).getBoolean("cardMix", false)
     fun setCardMix(c: Context, v: Boolean) = put(c, "cardMix", v)
     private fun style(c: Context, k: String) = CardStyle.values().firstOrNull { it.name == sp(c).getString(k, null) }
@@ -151,10 +153,7 @@ object Prefs {
     fun setIsland(c: Context, v: Boolean) = put(c, "island", v)
     fun navVoice(c: Context) = sp(c).getBoolean("navVoice", true)
     fun setNavVoice(c: Context, v: Boolean) = put(c, "navVoice", v)
-    /** 交流道畫面：false = Google 導航箭頭（原本），true = 前方道路圖 */
-    fun roadPicture(c: Context) = sp(c).getBoolean("roadPicture", false)
-    fun setRoadPicture(c: Context, v: Boolean) = put(c, "roadPicture", v)
-    /** 道路圖提前幾公尺出現：國道主線、其他（匝道、快速道路、市區高架） */
+    /** 交流道提前幾公尺出現：國道主線、其他（匝道、快速道路、市區高架） */
     val FORK_FAR = listOf(600, 800, 1000)
     val FORK_NEAR = listOf(300, 400, 600)
     fun forkFar(c: Context) = sp(c).getInt("forkFar", 800).let { if (it in FORK_FAR) it else 800 }

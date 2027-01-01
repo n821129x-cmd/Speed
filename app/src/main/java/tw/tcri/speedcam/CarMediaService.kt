@@ -136,9 +136,8 @@ object CarSession {
      * 框框下方的文字：第一行是什麼狀況，第二行是大概地點；沒事時第二行顯示天氣。
      * 時速、距離、速限在圖上已經很大，這裡不重複；也不放每秒會變的數字，避免文字一直閃。
      */
-    internal fun carText(s: DriveState, nav: NavStep?, weather: String, road: RoadPic? = null): Pair<String, String> = when {
-        road != null -> road.note to road.fork.road
-        nav != null -> nav.place to ""
+    internal fun carText(s: DriveState, weather: String, road: RoadPic? = null): Pair<String, String> = when {
+        road != null -> road.title to road.road
         !DriveBus.running -> "按 START 開始" to ""
         !DriveBus.hasFix -> "等待 GPS 訊號" to ""
         DriveBus.paused -> "提醒已停止" to weather
@@ -152,14 +151,13 @@ object CarSession {
         val s = get(ctx)
         val st = DriveBus.state
         val road = Card.road(st)
-        val nav = NavBus.step?.takeIf { road == null && Card.navFirst(st, it) }
         val active = DriveBus.running && !DriveBus.paused
-        val (title, place) = carText(st, nav, NavBus.hint(ctx) ?: Weather.line(ctx), road)
+        val (title, place) = carText(st, NavBus.hint(ctx) ?: Weather.line(ctx), road)
         val sound = Prefs.sound(ctx) != Prefs.SOUND_OFF
         val level = Prefs.level(ctx)
         // 交流道圖：底圖一個路口只畫一次，一秒換一格箭頭
-        val key = if (road != null) "road|${road.key}|${if (road.match.result == NavMatch.Result.SAME) ArtRenderer.frameNow() else 0}|$title|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
-                "${NavBus.step?.let { Texts.navTitle(it) }}|$sound|$level|${NavBus.icon?.generationId}|" + CardPart.values().joinToString("") { "${Prefs.cardStyle(ctx, it).ordinal}" }
+        val key = if (road != null) "road|${road.key}|${ArtRenderer.frameNow()}|${road.meters}|${st.speed}|$title|$place|$active|$sound|$level" else "$title|$place|${DriveBus.hasFix}|${st.speed}|${Texts.line(st, DriveBus.hasFix)}|${st.over}|$active|${DriveBus.running}|" +
+                "$sound|$level|" + CardPart.values().joinToString("") { "${Prefs.cardStyle(ctx, it).ordinal}" }
         if (key == lastKey) return
         lastKey = key
 

@@ -20,8 +20,6 @@ class Ink(val y0: Float, val y1: Float, val stops: List<Pair<Float, Int>>) {
 sealed class Op {
     class Poly(val pts: FloatArray, val ink: Ink) : Op()
     class Box(val x: Float, val y: Float, val w: Float, val h: Float, val r: Float, val ink: Ink, val line: Int? = null, val lineW: Float = 0f) : Op()
-    /** 置中的字；放不下就縮小，最小 min */
-    class Label(val s: String, val cx: Float, val cy: Float, val maxW: Float, val size: Float, val min: Float, val color: Int) : Op()
     /** 車機卡片的字：數字用該樣式的字型，中文用系統字型。cy 是數字的正中間；align 0 置中、1 靠左、2 靠右；放不下就縮小 */
     class Num(val s: String, val x: Float, val cy: Float, val maxW: Float, val size: Float, val color: Int, val style: CardStyle, val align: Int) : Op()
     /** 同上，後面墊一塊底色 */
@@ -31,8 +29,6 @@ sealed class Op {
     class Arc(val cx: Float, val cy: Float, val r: Float, val from: Float, val sweep: Float, val w: Float, val color: Int) : Op()
     /** 只有框線的圓角方塊，座標是線的正中間 */
     class Frame(val x: Float, val y: Float, val w: Float, val h: Float, val r: Float, val line: Float, val color: Int) : Op()
-    /** 導航箭頭，size 為方塊邊長 */
-    class Arrow(val x: Float, val y: Float, val size: Float, val color: Int) : Op()
     /** 白色膠囊，寬度依文字 */
     class Pill(val s: String, val cx: Float, val y: Float, val h: Float, val size: Float) : Op()
 }
@@ -41,7 +37,7 @@ sealed class Op {
  * 前方道路圖：把分岔畫成 3D 透視的路。
  * 真實比例下岔路只差十幾公尺會疊在一起，所以橫向刻意誇張分開；左右順序與彎向來自圖資。
  */
-class ForkScene(private val f: Fork, private val w: Int, private val h: Int, private val mark: Int = -1, private val foot: String? = null, private val footColor: Int = 0) {
+class ForkScene(private val f: Fork, private val w: Int, private val h: Int, private val mark: Int = -1, private val sign: NavSign = NavSign(), private val action: String = "", private val road: String = "") {
 
     private val cy: Double; private val foc: Double
     init {
@@ -76,7 +72,7 @@ class ForkScene(private val f: Fork, private val w: Int, private val h: Int, pri
         val g = t.map { x -> if ("right" in x && "through" !in x) 1 else if ("left" in x && "through" !in x) 0 else if (hasR) 0 else 1 }
         if (g != g.sorted() || g.toSet().size < 2) null else g
     }
-    private val laneN = lane?.size ?: if (n == 2) 4 else n
+    private val laneN = lane?.size ?: if (n == 2) 4 else if (n == 1) 3 else n
     private val per = if (lane != null) List(n) { i -> lane.count { it == i } } else List(n) { laneN / n }
     private val lw = min(1.7, 7.4 / laneN)
     private val total = laneN * lw
@@ -168,7 +164,7 @@ class ForkScene(private val f: Fork, private val w: Int, private val h: Int, pri
 
         // 遠處霧化
         ops.add(Op.Box(0f, hz - 8, W, 90 * s, 0f, Ink(hz - 6, hz + 40 * s, listOf(0f to argb(.9, 0xE4EDF7), 1f to argb(0.0, 0xE4EDF7)))))
-        signs(cs)
+        sign(cs)
         return ops
     }
 
@@ -228,25 +224,35 @@ class ForkScene(private val f: Fork, private val w: Int, private val h: Int, pri
         }
     }
 
-    private fun signs(cs: List<Curve>) {
-        val gap = 8 * s; val top = 8 * s; val bh = 56 * s
-        val sw = (w - 12 * s - (n - 1) * gap) / n
-        for (i in 0 until n) {
-            val x = 6 * s + i * (sw + gap); val b = f.branches[i]
-            val e = cs[i].x.size - 20
-            val px = pj(cs[i].x[e], cs[i].y[e]).x.toFloat().coerceIn(x + 20 * s, x + sw - 20 * s)
-            val col = rgb(if (mark == i) 0x0FA958 else if (mark >= 0) 0x66758A else if (b.main) 0x1D6B45 else 0xD06A0A)
-            ops.add(Op.Box(x + s, top + 3 * s, sw, bh, 12 * s, Ink(argb(.22, 0x1A2E4D))))
-            ops.add(Op.Poly(floatArrayOf(px - 12 * s, top + bh - 3 * s, px + 12 * s, top + bh - 3 * s, px, top + bh + 14 * s), Ink(col)))
-            ops.add(Op.Box(x, top, sw, bh, 12 * s, Ink(col), rgb(0xFFFFFF), 2.4f * s))
-            ops.add(Op.Label(b.label, x + sw / 2, top + bh / 2, sw - 16 * s, 35 * s, 15 * s, rgb(0xFFFFFF)))
+    /** 最上面一整塊綠色路牌：要走哪條路。尖角指著要走的那條路 */
+    private fun sign(cs: List<Curve>) {
+        val two = sign.toward.isNotEmpty(); val bh = (if (two) 96 else 70) * s; val x = 6 * s; val y = 6 * s; val sw = w - 12 * s
+        val green = rgb(0x0F6B38); val white = rgb(0xFFFFFF)
+        if (mark in 0 until n) {
+            val c = cs[mark]; val e = c.x.size - 20
+            val px = pj(c.x[e], c.y[e]).x.toFloat().coerceIn(x + 34 * s, x + sw - 34 * s)
+            ops.add(Op.Poly(floatArrayOf(px - 17 * s, y + bh - 2 * s, px + 17 * s, y + bh - 2 * s, px, y + bh + 17 * s), Ink(white)))
+            ops.add(Op.Poly(floatArrayOf(px - 12 * s, y + bh - 3 * s, px + 12 * s, y + bh - 3 * s, px, y + bh + 11 * s), Ink(green)))
         }
-        // 目前這條路。有底部訊息又有路面箭頭時不畫，避免蓋住箭頭
-        if (f.road.isNotEmpty() && !(foot != null && lane != null)) ops.add(Op.Pill(f.road, w / 2f, h - (if (foot != null) 80 else 42) * s, 36 * s, 23 * s))
-        if (foot != null) {
-            ops.add(Op.Box(0f, h - 42 * s, w.toFloat(), 42 * s, 0f, Ink(footColor)))
-            ops.add(Op.Label(foot, w / 2f, h - 21 * s, w - 14 * s, 25 * s, 15 * s, rgb(0xFFFFFF)))
+        ops.add(Op.Box(x, y, sw, bh, 14 * s, Ink(green), white, 3.4f * s))
+        val cy = y + (if (two) 36 else 35) * s; val name = sign.name.ifEmpty { action.ifEmpty { "看路標" } }
+        var at = x + 16 * s
+        if (sign.no.isNotEmpty()) {
+            val bw = (22 + 23 * sign.no.length) * s
+            ops.add(Op.Box(at, cy - 24 * s, bw, 48 * s, 8 * s, Ink(white)))
+            ops.add(Op.Num(sign.no, at + bw / 2, cy, bw - 12 * s, 40 * s, green, CardStyle.SIGN, 0)); at += bw + 12 * s
         }
+        ops.add(Op.Num(name, at, cy, x + sw - 12 * s - at, 50 * s, white, CardStyle.SIGN, 1))
+        if (two) ops.add(Op.Num("往 " + sign.toward, x + 16 * s, y + 77 * s, sw - 28 * s, 29 * s, white, CardStyle.SIGN, 1))
+        // 目前這條路
+        if (road.isNotEmpty() && lane == null) ops.add(Op.Pill(road, w / 2f, h - 42 * s, 36 * s, 23 * s))
+    }
+
+    /** 車機圖下緣：左邊還有幾公尺，右邊時速。每秒會變，疊在底圖上 */
+    fun figures(meters: Int, speed: Int?): List<Op> {
+        val back = rgb(0x141C28)
+        return listOf(Op.Chip(CardModel.km(meters), 8 * s, h - 38 * s, 200 * s, 54 * s, if (meters <= 300) rgb(0xFFD23F) else rgb(0xFFFFFF), CardStyle.SIGN, 1, back),
+            Op.Chip(speed?.toString() ?: "--", w - 8 * s, h - 33 * s, 92 * s, 40 * s, rgb(0xFFFFFF), CardStyle.SIGN, 2, back))
     }
 
     companion object {
@@ -258,8 +264,6 @@ class ForkScene(private val f: Fork, private val w: Int, private val h: Int, pri
         private val LEN = sqrt((3.0 - CAM_Y) * (3.0 - CAM_Y) + CAM_Z * CAM_Z)
         private val FY = (3.0 - CAM_Y) / LEN
         private val FZ = -CAM_Z / LEN
-        const val BLUE = 0xF71E63D6.toInt()
-        const val RED = 0xF7C32045.toInt()
         fun rgb(c: Int) = 0xFF000000.toInt() or c
         fun argb(a: Double, c: Int) = ((a * 255).toInt() shl 24) or c
     }

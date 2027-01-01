@@ -74,12 +74,12 @@ say "示範畫面"
 demo(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; tab 1; find_tap $1; sleep 1.6; shot $2; sleep 6; }
 demo demoFixed 06-fixed; sleep 1; shot 06-fixed-near; sleep 7; adb logcat -d -s SpeedCam:* | grep -o "靠近提示音.*" | tail -1 | tee -a $LOG; demo demoSection 07-section; demo demoBay 08-bay; demo demoExit 09-exit; demo demoPass 16-passed
 tab 1; shot 10-settings
-read a b c d <<< "$(box segCard)"; adb shell input tap $((c-(c-a)/10)) $(((b+d)/2)); sleep 1; for k in "segCardIdle 5" "segCardCam 3"; do set -- $k; read a b c d <<< "$(box $1)"; adb shell input tap $((a+(c-a)*$2/8)) $(((b+d)/2)); sleep .5; done; sleep 1; shot 21-mix
+read a b c d <<< "$(box segCard)"; adb shell input tap $((c-(c-a)/8)) $(((b+d)/2)); sleep 1; for k in "segCardIdle 5" "segCardCam 3"; do set -- $k; read a b c d <<< "$(box $1)"; adb shell input tap $((a+(c-a)*$2/6)) $(((b+d)/2)); sleep .5; done; sleep 1; shot 21-mix
 read a b c d <<< "$(box segCard)"; adb shell input tap $((a+(c-a)/10)) $(((b+d)/2)); sleep 1
 
 tab 1; find_tap demoRoad; sleep 2.5; shot 17-road-demo; sleep 3; shot 17-road-demo2; sleep 4; adb logcat -d -s SpeedCam:* | grep -o "分岔圖資.*" | tail -1 | tee -a $LOG
-say "交流道圖：沒開 Google 導航時，國2 開過大湳不可以出現"
-adb shell am force-stop $P; adb shell "run-as $P sed -i 's#</map>#<boolean name=\"roadPicture\" value=\"true\" /></map>#' shared_prefs/speedcam.xml"
+say "交流道：沒開 Google 導航時，國2 開過大湳不可以出現"
+adb shell am force-stop $P
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; tab 1; find_tap rowRoadNote; sleep 1; shot 18-road-setting; adb shell input swipe 540 700 540 1900 200; adb shell input swipe 540 700 540 1900 200; adb shell input swipe 540 700 540 1900 200; tab 0
 adb logcat -c; read a b <<< "$(python3 -c "print(*open('tools/track_danan.txt').readline().split()[:2])")"; adb emu geo fix $a $b 10 10 48 >/dev/null
 for k in 1 2 3; do read a b c d <<< "$(box slide)"; r=$(( (d-b)/2 )); adb shell input swipe $((a+r)) $((b+r)) $((c-10)) $((b+r)) 600; sleep 2; [ "$(fg)" -gt 0 ] && break; done
@@ -89,8 +89,8 @@ for l in open('tools/track_danan.txt'):
     a,b,v=l.split(); subprocess.run(['adb','emu','geo','fix',a,b,'10','10',f'{float(v)/1.852:.1f}'],stdout=subprocess.DEVNULL,stdin=subprocess.DEVNULL); time.sleep(.93)
 PY
 wait $F
-echo "出現 $(adb logcat -d -s SpeedCam:* | grep -c "道路圖.*→") 次" | tee -a $LOG
-adb shell am force-stop $P; [ "$NAV" = true ] || adb shell "run-as $P sed -i 's#<boolean name=\"roadPicture\" value=\"true\" />##' shared_prefs/speedcam.xml"
+echo "出現 $(adb logcat -d -s SpeedCam:* | grep -c "交流道 .*→") 次" | tee -a $LOG
+adb shell am force-stop $P
 
 say "深色、橫式"
 adb shell cmd uimode night yes; sleep 3; demo demoFork 11-dark
@@ -100,7 +100,6 @@ adb shell settings put system user_rotation 0; adb shell cmd uimode night no; sl
 if [ "$NAV" = true ]; then
 say "走哪條：以 Google 地圖實際導航國1南向 → 台南"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; adb shell input keyevent HOME
-adb shell appops set $P SYSTEM_ALERT_WINDOW ignore
 adb shell cmd notification allow_listener $P/$P.NavListener
 adb shell cmd locale set-app-locales com.google.android.apps.maps --locales zh-TW
 for g in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant com.google.android.apps.maps android.permission.$g 2>/dev/null; done
@@ -143,10 +142,9 @@ for k in 1 2 3 4 5; do tap "略過|我知道了|知道了|確定|開始|接受�
 echo "導航中、App 還沒啟動：前景服務 $(fg)，紀錄 $(adb shell run-as $P cat files/nav_log.txt 2>/dev/null | wc -l) 行，出聲 $(alerts | wc -l) 次" | tee -a $LOG
 adb shell am start -n $P/.MainActivity --ez start true >/dev/null; sleep 4; shot 13-nav-start; adb shell input keyevent HOME
 for k in 1 2 3 4 5 6 7 8 9; do sleep 20; case $k in 3|6|9) adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; shot 14-nav-$k; adb shell input keyevent HOME;; esac; done
-for k in $(seq 1 260); do sleep 1; adb logcat -d -s SpeedCam:* | grep -q "道路圖.*→" && break; done
-adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; shot 19-road-drive; adb shell input keyevent HOME; sleep 45
-echo "交流道圖：$(adb logcat -d -s SpeedCam:* | grep -o "道路圖.*" | tr '\n' ';')" | tee -a $LOG
-adb shell "run-as $P sed -i 's#<boolean name=\"roadPicture\" value=\"true\" />##' shared_prefs/speedcam.xml"
+for k in $(seq 1 260); do sleep 1; adb logcat -d -s SpeedCam:* | grep -q "交流道 .*→" && break; done
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; shot 19-road-drive; adb shell input keyevent HOME; sleep 3; shot 22-island-road; sleep 42
+echo "交流道圖：$(adb logcat -d -s SpeedCam:* | grep -o "交流道 .*" | tr '\n' ';')" | tee -a $LOG
 adb shell dumpsys notification --noredact | grep -A60 "pkg=com.google.android.apps.maps" | grep -E "category|flags=|android\.(title|text|subText|bigText|template|largeIcon)|channel=" | cut -c1-200 | sed -n 1,24p | tee -a $LOG
 adb shell run-as $P cat files/nav_log.txt 2>/dev/null | tee -a $LOG
 alerts | tee -a $LOG
@@ -182,6 +180,6 @@ echo "音樂暫停期間誰佔用聲音：" | tee -a $LOG
 adb logcat -d -v time -s MediaFocusControl:I SpeedCam:I | grep -E "音樂暫停|AudioFocus" | grep -A40 -m1 "USAGE_MEDIA" | sed -E 's/^[0-9-]+ //; s/clientId=[^ ]*//; s/ +/ /g' | cut -c1-210 | tee -a $LOG
 mkdir -p /tmp/cards; for f in $(adb shell run-as $P ls files/cards | tr -d '\r'); do adb exec-out run-as $P cat "files/cards/$f" > "/tmp/cards/$f"; done
 mkdir -p /tmp/styles; for f in $(adb shell run-as $P ls files/styles | tr -d '\r'); do adb exec-out run-as $P cat "files/styles/$f" > "/tmp/styles/$f"; done
-convert /tmp/styles/*.png -bordercolor '#111' -border 6 miff:- | montage - -tile 10x3 -geometry +3+3 -background '#111' $O/20-car-styles.png
+convert /tmp/styles/*.png -bordercolor '#111' -border 6 miff:- | montage - -tile 7x2 -geometry +3+3 -background '#111' $O/20-car-styles.png
 convert /tmp/cards/*.png -background '#111' -bordercolor '#111' -border 8 miff:- | montage - -tile 5x3 -geometry +4+4 -background '#111' $O/15-car-cards.png
 exit 0

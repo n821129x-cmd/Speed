@@ -18,7 +18,28 @@ class NearLoopTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val ctx = ins.targetContext
 
+    /** 漸近音：越近越急，語音在講話也不中斷，通過就停，音樂恢復 */
+    @Test fun radarUntilPassed() {
+        Prefs.setTone(ctx, Tone.RADAR.ordinal); Prefs.setSound(ctx, Prefs.SOUND_VOICE)
+        ins.runOnMainSync { Announcer.get(ctx).speaker.warm() }; Thread.sleep(4000)
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager; val got = LinkedBlockingQueue<Int>()
+        val music = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).setOnAudioFocusChangeListener { got.add(it) }.build()
+        am.requestAudioFocus(music)
+        val cam = Cam("r", Kind.FIXED, "測試", 0.0, 0.0, 60, null); val an = Announcer.get(ctx); val n = ArrayList<Int>()
+        ins.runOnMainSync { an.play(Alert.Near(cam, 200)); an.speaker.near(true, left = 200, from = 200, kmh = 65) }
+        for (i in 1..10) { Thread.sleep(1000); n.add(an.speaker.pairs); ins.runOnMainSync { an.speaker.near(true, left = 200 - i * 18, from = 200, kmh = 65) } }
+        val each = n.zipWithNext { a, b -> b - a }
+        android.util.Log.i("SpeedCam", "漸近音每秒響 $each 聲")
+        assertTrue("$each", each.take(3).sum() in 2..6 && each.takeLast(3).sum() >= 9)
+        assertEquals("音樂只暫停一次", listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), got.toList()); got.clear()
+        ins.runOnMainSync { an.play(Alert.Passed(cam)); an.speaker.near(false) }
+        assertEquals("通過後音樂恢復", AudioManager.AUDIOFOCUS_GAIN, got.poll(12, TimeUnit.SECONDS))
+        val end = an.speaker.pairs; Thread.sleep(1500); assertEquals("通過後不再響", end, an.speaker.pairs)
+        am.abandonAudioFocusRequest(music)
+    }
+
     @Test fun repeatsUntilPassed() {
+        Prefs.setTone(ctx, Tone.PIANO2.ordinal)
         val got = LinkedBlockingQueue<Int>()
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val music = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -56,7 +77,7 @@ class NearLoopTest {
         ins.runOnMainSync { Announcer.get(ctx).speaker.near(true) }
         assertEquals(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, got.poll(3, TimeUnit.SECONDS))
         assertEquals("定位中斷要自動停", AudioManager.AUDIOFOCUS_GAIN, got.poll(9, TimeUnit.SECONDS))
-        Prefs.setSound(ctx, Prefs.SOUND_VOICE)
+        Prefs.setSound(ctx, Prefs.SOUND_VOICE); Prefs.setTone(ctx, Tone.RADAR.ordinal)
         am.abandonAudioFocusRequest(music)
     }
 }

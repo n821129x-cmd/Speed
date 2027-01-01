@@ -50,7 +50,6 @@ class MainActivity : AppCompatActivity() {
 
         v<SlideView>(R.id.slide).onToggle = { on -> if (on) ensurePermissionsThenStart() else SpeedService.stop(this) }
 
-        v<View>(R.id.imgNav).clipToOutline = true
         v<View>(R.id.cardFork).clipToOutline = true
 
         val sets = CardStyle.values()
@@ -59,7 +58,7 @@ class MainActivity : AppCompatActivity() {
             else { CardPart.values().forEach { p -> if (!Prefs.cardChosen(this, p)) Prefs.setCardStyle(this, p, Prefs.cardStyle(this)) }; Prefs.setCardMix(this, true) }
             showCards(); CarSession.publish(this)
         }
-        for ((id, p) in listOf(R.id.segCardIdle to CardPart.IDLE, R.id.segCardCam to CardPart.CAM, R.id.segCardNav to CardPart.NAV))
+        for ((id, p) in listOf(R.id.segCardIdle to CardPart.IDLE, R.id.segCardCam to CardPart.CAM))
             v<TabsView>(id).setup(sets.map { it.label }, 0) { Prefs.setCardStyle(this, p, sets[it]); showCards(); CarSession.publish(this) }
         for (id in listOf(R.id.imgCardIdle, R.id.imgCardCam, R.id.imgCardNav)) v<View>(id).clipToOutline = true
         showCards()
@@ -70,9 +69,6 @@ class MainActivity : AppCompatActivity() {
         v<TabsView>(R.id.segNear).setup(Prefs.NEAR.map { if (it == 0) "關" else "$it" }, Prefs.NEAR.indexOf(Prefs.nearDistance(this))) {
             Prefs.setNearDistance(this, Prefs.NEAR[it]); showNotes()
         }
-        v<TabsView>(R.id.segRoad).setup(listOf("Google 箭頭", "交流道圖"), if (Prefs.roadPicture(this)) 1 else 0) {
-            Prefs.setRoadPicture(this, it == 1); if (it == 1) ForkNet.get(this); showNotes()
-        }
         v<TabsView>(R.id.segForkFar).setup(Prefs.FORK_FAR.map { "$it" }, Prefs.FORK_FAR.indexOf(Prefs.forkFar(this))) { Prefs.setForkFar(this, Prefs.FORK_FAR[it]) }
         v<TabsView>(R.id.segForkNear).setup(Prefs.FORK_NEAR.map { "$it" }, Prefs.FORK_NEAR.indexOf(Prefs.forkNear(this))) { Prefs.setForkNear(this, Prefs.FORK_NEAR[it]) }
         bindSwitch(R.id.rowWeather, R.id.swWeather, Prefs.weather(this)) { Prefs.setWeather(this, it); CarSession.publish(this) }
@@ -80,6 +76,8 @@ class MainActivity : AppCompatActivity() {
         v<TabsView>(R.id.segMusic).setup(listOf("暫停", "變小聲"), if (Prefs.duck(this)) 1 else 0) { Prefs.setDuck(this, it == 1); showNotes() }
         v<TabsView>(R.id.segTone).setup(Tone.values().map { it.label }, Prefs.tone(this).ordinal) {
             Prefs.setTone(this, it); Announcer.get(this).speaker.run { warm(); chime(listOf(Chime.APPROACH)) }      // 選了就試聽
+            if (Tone.values()[it] == Tone.RADAR) for (i in 0..5) handler.postDelayed({ Announcer.get(this).speaker.near(i < 5, demo = true, left = 200 - i * 40, from = 200, kmh = 144) }, 500L + i * 1000)
+            showNotes()
         }
         v<TabsView>(R.id.segVolume).setup(listOf("小", "中", "大"), Prefs.volume(this)) {
             Prefs.setVolume(this, it); Announcer.get(this).speaker.chime(listOf(Chime.APPROACH))      // 選了就試聽
@@ -120,13 +118,13 @@ class MainActivity : AppCompatActivity() {
             val an = Announcer.get(this)
             demo(DriveState(98, a, 500, 800, false, 110), Alert.Approach(a, 500), 13)
             for (i in 0..6) handler.postDelayed({
-                show(DriveState(98, a, 200 - i * 27, 800, false, 110), null, true, DriveBus.running, "示範畫面，${8 - i} 秒後恢復")
+                show(DriveState(98, a, 200 - i * 27, 800, false, 110), true, DriveBus.running, "示範畫面，${8 - i} 秒後恢復")
                 if (i == 0) an.play(Alert.Near(a, 200))
-                an.speaker.near(true, demo = true)
+                an.speaker.near(true, demo = true, left = 200 - i * 27, from = 200, kmh = 98)
             }, 5000L + i * 1000)
             handler.postDelayed({
                 an.speaker.near(false, demo = true)
-                show(DriveState(speed = 96, passed = a), null, true, DriveBus.running, "示範畫面，1 秒後恢復")
+                show(DriveState(speed = 96, passed = a), true, DriveBus.running, "示範畫面，1 秒後恢復")
                 an.play(Alert.Passed(a))
             }, 12_000)
         }
@@ -139,13 +137,9 @@ class MainActivity : AppCompatActivity() {
         v<View>(R.id.demoOver).setOnClickListener {
             demo(DriveState(127, a, 300, 1000, true, 110), Alert.Overspeed(127, 110))
         }
-        v<View>(R.id.demoExit).setOnClickListener {
-            demoNav(NavStep(800, NavStep.Action.EXIT, NavStep.Side.RIGHT, "五股交流道（示範）", "靠右下五股交流道"))
-        }
-        v<View>(R.id.demoFork).setOnClickListener {
-            demoNav(NavStep(300, NavStep.Action.FORK, NavStep.Side.LEFT, "往國道2號（示範）", "靠左往國道2號"))
-        }
-        v<View>(R.id.demoRoad).setOnClickListener { demoRoad() }
+        v<View>(R.id.demoExit).setOnClickListener { demoRoad(24.9583, 121.32509, "大湳", 600, "600 公尺", "靠右 18 大湳 號出口 / 桃園") }
+        v<View>(R.id.demoFork).setOnClickListener { demoRoad(24.92332, 121.17071, "新屋", 230, "230 公尺", "新屋 / 青年路") }
+        v<View>(R.id.demoRoad).setOnClickListener { demoRoad(0.0, 0.0, "", 300, "300 公尺", "靠右 國道1號 / 台北") }
         showDataInfo()
         Announcer.get(this)   // 先啟動語音引擎
         if (savedInstanceState == null) startIfAsked(intent)
@@ -198,12 +192,9 @@ class MainActivity : AppCompatActivity() {
         val d = Prefs.distance(this)
         note(R.id.rowDistanceNote, if (d == 0) "依車速調整：時速 60 約 480 公尺，100 約 800 公尺" else "前方 $d 公尺開始提醒")
         val near = Prefs.nearDistance(this)
-        note(R.id.rowNearNote, if (near == 0) "已關閉，只提醒一次" else "剩 $near 公尺起響兩聲，一直重複到通過")
-        note(R.id.rowSoundNote, listOf("提示音加語音", "只有提示音：第一次一聲，靠近時兩聲重複到通過", "完全不出聲，只看畫面")[Prefs.sound(this)])
+        note(R.id.rowNearNote, if (near == 0) "已關閉，只提醒一次" else "剩 $near 公尺起一直響到通過" + if (Prefs.tone(this) == Tone.RADAR) "，越近越急" else "")
+        note(R.id.rowSoundNote, listOf("提示音加語音", "只有提示音，不講話", "完全不出聲，只看畫面")[Prefs.sound(this)])
         note(R.id.rowMusicNote, if (Prefs.duck(this)) "音樂不停，提醒時變小聲，講完恢復；靠近測速點時一路小聲到通過" else "提醒時音樂暫停，講完接著放；靠近測速點時一路暫停到通過")
-        val pic = Prefs.roadPicture(this)
-        note(R.id.rowRoadNote, if (pic) "Google 導航要你上、下交流道，或在高架上靠左靠右時，畫出前面的路和路名" else "依 Google 導航顯示箭頭和出口名稱")
-        v<View>(R.id.boxFork).visibility = if (pic) View.VISIBLE else View.GONE
         note(R.id.rowNavNote, when {
             !NavListener.enabled(this) -> "未允許，按這裡開啟「測速提醒」的通知存取"
             NavBus.blind -> "Google 正在導航，但讀不到路名和距離，按這裡看解法"
@@ -235,12 +226,13 @@ class MainActivity : AppCompatActivity() {
     private fun showCards() {
         val mix = Prefs.cardMix(this)
         v<View>(R.id.boxMix).visibility = if (mix) View.VISIBLE else View.GONE
-        v<TextView>(R.id.rowCardNote).text = if (mix) "三種狀況各選一種，選了車機馬上換" else "整套用同一種；選「混搭」可以三種狀況分開選"
-        for ((p, img, seg) in listOf(Triple(CardPart.IDLE, R.id.imgCardIdle, R.id.segCardIdle), Triple(CardPart.CAM, R.id.imgCardCam, R.id.segCardCam), Triple(CardPart.NAV, R.id.imgCardNav, R.id.segCardNav))) {
+        v<TextView>(R.id.rowCardNote).text = if (mix) "平常和測速各選一種，選了車機馬上換" else "整套用同一種；選「混搭」可以平常和測速分開選"
+        for ((p, img, seg) in listOf(Triple(CardPart.IDLE, R.id.imgCardIdle, R.id.segCardIdle), Triple(CardPart.CAM, R.id.imgCardCam, R.id.segCardCam))) {
             val s = Prefs.cardStyle(this, p)
             v<ImageView>(img).setImageBitmap(ArtRenderer.sample(this, p, s))
             v<TabsView>(seg).select(s.ordinal, notify = false)
         }
+        v<ImageView>(R.id.imgCardNav).setImageBitmap(ArtRenderer.sampleRoad(this))
     }
 
     /** 交流道提示用不了的時候，在行車頁說明原因，按了看解法 */
@@ -268,32 +260,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         if (System.currentTimeMillis() < demoUntil) return
-        show(DriveBus.state, NavBus.step, DriveBus.hasFix, DriveBus.running, DriveBus.status, if (DriveBus.running && DriveBus.hasFix) Card.road(DriveBus.state) else null)
+        show(DriveBus.state, DriveBus.hasFix, DriveBus.running, DriveBus.status, Card.road(DriveBus.state))
     }
 
     private fun demo(s: DriveState, a: Alert, sec: Int = 6) {
         startDemo(sec)
-        show(s, null, true, DriveBus.running, "示範畫面，$sec 秒後恢復")
+        show(s, true, DriveBus.running, "示範畫面，$sec 秒後恢復")
         Announcer.get(this).play(a)
     }
 
-    private fun demoNav(n: NavStep) {
+    /** 交流道示範：圖資有那個路口就畫真的，沒有就畫示意圖。和行車時用同一套畫面 */
+    private fun demoRoad(la: Double, lo: Double, name: String, left: Int, title: String, text: String) {
+        val net = ForkNet.get(this)
+        if (net == null) { v<View>(R.id.demoRoad).postDelayed({ if (!isDestroyed && ForkNet.get(this) != null) demoRoad(la, lo, name, left, title, text) }, 700); return }
+        val raw = NavParser.parse(title, text) ?: return
+        val n = if (name == "新屋") raw.copy(action = NavStep.Action.AFTER, place = "新屋、青年路") else raw
+        val k = if (la == 0.0) null else net.at(la, lo).firstOrNull { f -> f.branches.any { it.name == name } && Geo.distance(la, lo, f.lat, f.lon) < 200 }
         startDemo()
-        show(DriveState(speed = 92), n, true, DriveBus.running, "示範畫面，6 秒後恢復")
+        fun pic(d: Int) = RoadPic(k ?: demoSketch, d, k?.branches?.indexOfFirst { it.name == name } ?: 1, n.sign, n.instruction, k?.road ?: "")
+        for (i in 0..5) handler.postDelayed({ show(DriveState(speed = 92 - i * 4), true, DriveBus.running, "示範畫面，${6 - i} 秒後恢復", pic(maxOf(0, left - i * 25))) }, i * 1000L)
         NavAnnouncer().next(n)?.let { Announcer.get(this).nav(it) }
     }
-
-    /** 國2 北上往大湳：先看道路圖，3 秒後示範 Google 也說走大湳 */
-    private fun demoRoad() {
-        val net = ForkNet.get(this)
-        if (net == null) { v<View>(R.id.demoRoad).postDelayed({ if (!isDestroyed && ForkNet.get(this) != null) demoRoad() }, 700); return }
-        val k = net.at(24.9583, 121.32509).firstOrNull { f -> f.road == "國道2號" && f.branches.any { it.name == "大湳" } } ?: return
-        startDemo()
-        val m = NavMatch.Match(NavMatch.Result.SAME, k.branches.indexOfFirst { it.name == "大湳" })
-        fun pic(left: Int, x: NavMatch.Match) = show(DriveState(speed = 92), null, true, DriveBus.running, "示範畫面，6 秒後恢復", RoadPic(k, left, x, "靠右 下交流道"))
-        pic(800, NavMatch.NONE)
-        handler.postDelayed({ pic(720, m) }, 3000)
-    }
+    private val demoSketch by lazy { Fork.sketch("", NavStep.Side.RIGHT) }
 
     private fun startDemo(sec: Int = 6) {
         v<TabsView>(R.id.tabs).select(0)
@@ -303,14 +291,14 @@ class MainActivity : AppCompatActivity() {
         handler.postDelayed({ render() }, sec * 1000L + 100)
     }
 
-    private fun show(s: DriveState, nav: NavStep?, fix: Boolean, running: Boolean, status: String, road: RoadPic? = null) {
+    private fun show(s: DriveState, fix: Boolean, running: Boolean, status: String, road: RoadPic? = null) {
         v<SlideView>(R.id.slide).set(running)
         // 跟車機上的按鈕同步
         v<TabsView>(R.id.segLevel).select(Prefs.level(this).ordinal, notify = false)
         v<TabsView>(R.id.segSound).select(Prefs.sound(this), notify = false)
         v<TextView>(R.id.tvStatus).apply { if (text.toString() != status) text = status }
         // 其餘內容沒變就不重畫，停車或定速時省電
-        val key = listOf(s, nav, NavBus.icon, fix, running, DriveBus.paused, road?.key, road?.left, road?.note, Prefs.level(this), CarLink.connected, NavBus.blind, System.currentTimeMillis() < demoUntil)
+        val key = listOf(s, fix, running, DriveBus.paused, road?.key, road?.meters, road?.title, Prefs.level(this), CarLink.connected, NavBus.blind, System.currentTimeMillis() < demoUntil)
         if (key == shown) return
         shown = key
         v<GaugeView>(R.id.gauge).set(s.speed, s.limit, s.over, fix)
@@ -328,18 +316,11 @@ class MainActivity : AppCompatActivity() {
         v<View>(R.id.gauge).visibility = if (road != null && tall) View.GONE else View.VISIBLE
         navHint(road != null)
         if (road != null) {
-            v<TextView>(R.id.tvForkLeft).text = Texts.distance((road.left + 5) / 10 * 10)
+            v<TextView>(R.id.tvForkLeft).text = Texts.distance(road.meters)
             v<TextView>(R.id.tvForkSpeed).text = if (fix) "${s.speed} km/h" else "--"
-            v<TextView>(R.id.tvForkNote).text = road.note
+            v<TextView>(R.id.tvForkNote).text = road.title
             v<ForkView>(R.id.imgFork).show(road)
         }
-        v<View>(R.id.cardNav).visibility = if (nav == null || road != null) View.GONE else View.VISIBLE
-        if (nav != null) {
-            v<ImageView>(R.id.imgNav).setImageBitmap(ArtRenderer.navTile(nav, NavBus.icon))
-            v<TextView>(R.id.tvNav).text = Texts.navTitle(nav)
-            v<TextView>(R.id.tvNavPlace).text = nav.place.ifEmpty { if (nav.instruction == nav.raw) "" else nav.raw }
-        }
-
         // 測速：顏色和文字跟車機小卡片一致
         val cam = s.cam
         val sec = s.section

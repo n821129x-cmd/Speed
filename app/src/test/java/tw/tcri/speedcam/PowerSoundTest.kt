@@ -121,4 +121,18 @@ class ChimeTest {
             assertTrue((0 until 500 * m.rate / 1000).all { m.pcm[it].toInt() == 0 })
         }
     }
+
+    /** 漸近音：越近越急，每一聲都分得開；音量夠、不破音 */
+    @Test fun radarGetsFaster() {
+        assertEquals(1.0, Radar.gap(1.0), 1e-9); assertEquals(.18, Radar.gap(0.0), 1e-9)
+        val r = Radar(); val n = r.rate / 50; val pcm = ArrayList<Short>(); val sec = 10.0
+        for (i in 0 until (sec * 50).toInt()) pcm.addAll(r.block(n, 1 - i / (sec * 50)).toList())
+        // 找每一聲的開頭
+        val at = ArrayList<Int>(); var quiet = 9999; for ((i, v) in pcm.withIndex()) { if (kotlin.math.abs(v.toInt()) > 9000) { if (quiet > r.rate * .07) at.add(i); quiet = 0 } else quiet++ }
+        val gaps = at.zipWithNext { a, b -> (b - a) / r.rate.toDouble() }
+        println("漸近音 10 秒響 ${at.size} 聲，間隔 " + gaps.joinToString(" ") { "%.2f".format(it) })
+        assertEquals(r.count.toDouble(), at.size.toDouble(), 1.0)
+        assertTrue(gaps.first() > .9 && gaps.last() < .25); for ((a, b) in gaps.zipWithNext()) assertTrue("$gaps", b <= a + .03)
+        assertTrue(pcm.maxOf { kotlin.math.abs(it.toInt()) } in 20000..32000)
+    }
 }

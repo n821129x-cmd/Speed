@@ -344,8 +344,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
     private val t2 = paint(0xFFC9BBB2.toInt()).apply { textSize = 12 * dp }
     private val hh = 60 * dp
 
-    private var nav: NavStep? = null
-    private var pic: Bitmap? = null
+    private var road: RoadPic? = null
 
     private var menu = false
     var touchX = 0f
@@ -367,15 +366,14 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
 
     companion object { const val NONE = 0; const val OPEN = 1; const val CLOSE = 2 }
 
-    fun set(state: DriveState, hasFix: Boolean, step: NavStep?) {
-        val n = step?.takeIf { Card.road(state) == null && Card.navFirst(state, it) }
-        if (state == s && hasFix == fix && n == nav && NavBus.icon === pic && !state.over) return      // 沒變就不重畫；超速要閃，照樣更新
-        s = state; fix = hasFix; nav = n; pic = NavBus.icon; flash = !flash
+    fun set(state: DriveState, hasFix: Boolean, pic: RoadPic?) {
+        if (state == s && hasFix == fix && pic == road && !state.over) return      // 沒變就不重畫；超速要閃，照樣更新
+        s = state; fix = hasFix; road = pic; flash = !flash
         requestLayout(); invalidate()
     }
 
     private fun lines(): Pair<String, String>? {
-        nav?.let { return ((it.meters?.let { m -> Texts.distance(m) } ?: "") to it.instruction.take(12)) }
+        road?.let { return Texts.distance(it.meters) to (if (it.sign.empty) it.title else "往 ${it.sign.text}").take(12) }      // 要走哪條路
         if (!fix) return "等待 GPS" to "訊號中斷"
         s.cam?.let { return Texts.distance(s.meters) to it.kind.label }
         s.passed?.let { return "已通過" to "測速點" }
@@ -389,7 +387,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
         var ww = hh + 44 * dp
         if (l != null) {
             ww = hh + 14 * dp + max(t1.measureText(l.first), t2.measureText(l.second)) + 18 * dp
-            if (s.limit != null || nav != null) ww += 46 * dp
+            if (s.limit != null || road != null) ww += 46 * dp
         }
         setMeasuredDimension(ww.toInt(), hh.toInt())
     }
@@ -417,10 +415,10 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
         if (l == null) { g.drawText("km/h", hh, r + 4 * dp, t2); return }
         g.drawText(l.first, hh + 8 * dp, r - 2 * dp, t1)
         g.drawText(l.second, hh + 8 * dp, r + 15 * dp, t2)
-        val n = nav
+        val n = road
         if (n != null) {
             g.save(); g.translate(w - 54 * dp, r - 22 * dp)
-            ArtRenderer.arrow(g, 44 * dp, n, NavBus.icon, Color.WHITE)
+            ArtRenderer.arrow(g, 44 * dp, n.side, NavBus.icon, Color.WHITE)
             g.restore()
         } else s.limit?.let { g.limitSign(w - 32 * dp, r, 20 * dp, it) }
     }
@@ -429,7 +427,7 @@ class IslandView(ctx: Context) : UiView(ctx, null) {
 /**
  * 車機小卡片的圖（方形滿版、純色底、白字無陰影）。
  * 圖上只放一直在變、要一眼看到的數字；是什麼狀況、在哪裡，寫在框框下方的文字（CarSession.carText）。
- * 平常是藍底大時速；快到交流道才換成箭頭加小時速。
+ * 平常是藍底大時速；Google 導航要上下交流道時，換成會動箭頭的道路圖。
  * 實車測得：Android Auto 只取 ALBUM_ART 這一張，前景和毛玻璃背景用的是同一張圖。
  */
 object ArtRenderer {
@@ -441,65 +439,49 @@ object ArtRenderer {
     const val AMBER = 0xFFC4581C.toInt()
     const val RED = 0xFFC22046.toInt()
     const val GREEN = 0xFF2E8B57.toInt()
-    private const val ROAD_GREEN = 0xFF16733A.toInt()
-    private const val NEAR = 0xFFFFB020.toInt()
 
     /** 依目前狀態選擇內容：交流道、測速、時速；停止提醒或尚未開始時只有時速 */
     fun card(ctx: Context): Bitmap {
-        val n = NavBus.step; val s = DriveBus.state
-        val road = if (DriveBus.running && DriveBus.hasFix) Card.road(s) else null
-        val t = (android.os.SystemClock.elapsedRealtime() / 1000).toInt()
+        val s = DriveBus.state; val road = Card.road(s)
         return when {
-            road != null -> fork(road, N, N, 1f).frame((frameNow() + .5f) / FRAMES)
-            n != null && Card.navFirst(s, n) -> navCard(ctx, Prefs.cardStyle(ctx, CardPart.NAV), n, NavBus.icon, if (DriveBus.hasFix) s.speed else null, t)
-            !DriveBus.running -> idle(ctx, null, "按 START", true, t)
-            !DriveBus.hasFix -> idle(ctx, null, "等待 GPS", DriveBus.paused, t)
-            DriveBus.paused -> idle(ctx, s.speed, "已停止", true, t)
-            s.cam != null || s.section != null || s.passed != null -> camCard(ctx, Prefs.cardStyle(ctx, CardPart.CAM), s, t)
-            else -> idle(ctx, s.speed, "沒有測速", false, t)
+            road != null -> roadCard(ctx, road, s.speed, (frameNow() + .5f) / FRAMES)
+            !DriveBus.running -> idle(ctx, null, "按 START", true)
+            !DriveBus.hasFix -> idle(ctx, null, "等待 GPS", DriveBus.paused)
+            DriveBus.paused -> idle(ctx, s.speed, "已停止", true)
+            s.cam != null || s.section != null || s.passed != null -> camCard(ctx, Prefs.cardStyle(ctx, CardPart.CAM), s)
+            else -> idle(ctx, s.speed, "沒有測速", false)
         }
     }
 
-    private fun idle(ctx: Context, v: Int?, word: String, dim: Boolean, tick: Int, style: CardStyle = Prefs.cardStyle(ctx, CardPart.IDLE)) =
-        if (style == CardStyle.PLAIN) speed(v, if (dim) NAVY else BLUE) else scene(ctx, CardModel.idle(v, word, tick, dim), style)
+    private fun idle(ctx: Context, v: Int?, word: String, dim: Boolean, style: CardStyle = Prefs.cardStyle(ctx, CardPart.IDLE)) =
+        if (style == CardStyle.PLAIN) speed(v, if (dim) NAVY else BLUE) else scene(ctx, CardModel.idle(v, word, dim), style)
 
-    private fun camCard(ctx: Context, style: CardStyle, s: DriveState, tick: Int) = when {
-        style != CardStyle.PLAIN -> scene(ctx, CardModel.of(s, tick), style)
+    private fun camCard(ctx: Context, style: CardStyle, s: DriveState) = when {
+        style != CardStyle.PLAIN -> scene(ctx, CardModel.of(s), style)
         s.cam != null || s.section != null -> alert(s)
         else -> passed(s)
     }
 
-    private fun navCard(ctx: Context, style: CardStyle, n: NavStep, icon: Bitmap?, v: Int?, tick: Int) =
-        if (style == CardStyle.PLAIN) nav(n, icon, v) else scene(ctx, CardModel.of(n, v, tick), style, n, icon)
-
     /** 設定頁的預覽圖 */
     fun sample(ctx: Context, p: CardPart, style: CardStyle): Bitmap = when (p) {
-        CardPart.IDLE -> idle(ctx, 98, "沒有測速", false, 0, style)
-        CardPart.CAM -> camCard(ctx, style, DriveState(98, Cam("p", Kind.FIXED, "", 0.0, 0.0, 110, null), 200, 500, false, 110), 0)
-        CardPart.NAV -> navCard(ctx, style, NavParser.parse("800 公尺", "靠右下交流道 18 號出口 大湳")!!, null, 92, 0)
+        CardPart.IDLE -> idle(ctx, 98, "沒有測速", false, style)
+        CardPart.CAM -> camCard(ctx, style, DriveState(98, Cam("p", Kind.FIXED, "", 0.0, 0.0, 110, null), 200, 500, false, 110))
     }
+    /** 交流道只有一種畫法 */
+    fun sampleRoad(ctx: Context) = roadCard(ctx, RoadPic(Fork.sketch("國道2號", NavStep.Side.RIGHT), 600, 1, NavSign("18", "大湳", "桃園"), "靠右 下交流道", "國道2號"), 92, .5f)
 
-    // ---------- 環形、路牌、道路三種樣式：CardScene 排好，這裡只負責畫 ----------
+    // ---------- 環形、路牌兩種樣式：CardScene 排好，這裡只負責畫 ----------
 
     private val faces = HashMap<CardStyle, Typeface>()
-    private fun face(ctx: Context, s: CardStyle) = faces.getOrPut(s) {
-        try { Typeface.createFromAsset(ctx.assets, "fonts/${s.name.lowercase(java.util.Locale.US)}.ttf") } catch (e: Exception) { BLACK }
+    private var assets: android.content.res.AssetManager? = null
+    private fun face(s: CardStyle) = faces.getOrPut(s) {
+        try { Typeface.createFromAsset(assets, "fonts/${s.name.lowercase(java.util.Locale.US)}.ttf") } catch (e: Exception) { BLACK }
     }
 
-    private fun scene(ctx: Context, m: CardModel, style: CardStyle, n: NavStep? = null, icon: Bitmap? = null): Bitmap {
+    private fun scene(ctx: Context, m: CardModel, style: CardStyle): Bitmap {
+        assets = ctx.assets
         val (b, g) = canvas()
-        val f = face(ctx, style)
-        for (o in CardScene(m, style).build()) when (o) {
-            is Op.Num -> text(g, f, o.s, o.x, o.cy, o.maxW, o.size, o.color, o.align)
-            is Op.Chip -> {
-                val q = fitRuns(f, o.s, o.maxW - 24, o.size); val w = runs(f, o.s, q, 0).sumOf { it.second.measureText(it.first).toDouble() }.toFloat() + 24
-                val x = when (o.align) { 0 -> o.x - w / 2; 1 -> o.x; else -> o.x - w }; val h = q * 1.16f
-                g.drawRoundRect(RectF(x, o.cy - h / 2, x + w, o.cy + h / 2), 10f, 10f, paint(o.back))
-                text(g, f, o.s, x + 12, o.cy, o.maxW, q, o.color, 1)
-            }
-            is Op.Arrow -> if (n != null) { g.save(); g.translate(o.x, o.y); arrow(g, o.size, n, icon, o.color); g.restore() }
-            else -> op(g, o)
-        }
+        for (o in CardScene(m, style).build()) op(g, o)
         return b
     }
 
@@ -525,8 +507,12 @@ object ArtRenderer {
     class ForkArt(val scene: ForkScene, val base: Bitmap, val scale: Float) {
         /** 把跑到 p（0～1）的箭頭畫在 g 上，座標為設計尺寸 */
         fun arrows(g: Canvas, p: Float) { for (o in scene.arrows(p)) op(g, o) }
-        /** 車機用：底圖加上這一格的箭頭 */
-        fun frame(p: Float): Bitmap = if (!scene.moving) base else base.copy(Bitmap.Config.ARGB_8888, true).also { b -> val g = Canvas(b); g.scale(scale, scale); arrows(g, p) }
+    }
+
+    /** 車機：底圖加上這一格的箭頭、還有幾公尺、時速 */
+    private fun roadCard(ctx: Context, r: RoadPic, speed: Int?, p: Float): Bitmap {
+        val a = fork(ctx, r, N, N, 1f, false)
+        return a.base.copy(Bitmap.Config.ARGB_8888, true).also { b -> val g = Canvas(b); a.arrows(g, p); for (o in a.scene.figures(r.meters, speed)) op(g, o) }
     }
 
     /** 車機一秒換一格，五格跑完一趟；手機上是連續的 */
@@ -535,13 +521,13 @@ object ArtRenderer {
 
     private val forkCache = LinkedHashMap<String, ForkArt>()
 
-    /** 前方道路圖。w、h 為設計尺寸，scale 為輸出倍率；底圖同一個路口只畫一次 */
-    fun fork(r: RoadPic, w: Int, h: Int, scale: Float): ForkArt = forkCache.getOrPut("${r.key}|$w|$h|$scale") {
+    /** 前方道路圖。w、h 為設計尺寸，scale 為輸出倍率；底圖同一個路口只畫一次。name：把目前走的路寫在圖下方 */
+    fun fork(ctx: Context, r: RoadPic, w: Int, h: Int, scale: Float, name: Boolean): ForkArt = forkCache.getOrPut("${r.key}|${if (name) r.road else ""}|$w|$h|$scale") {
+        assets = ctx.assets
         while (forkCache.size >= 6) forkCache.remove(forkCache.keys.first())
-        val same = r.match.result == NavMatch.Result.SAME; val diff = r.match.result == NavMatch.Result.DIFFERENT
         val b = Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), Bitmap.Config.ARGB_8888)
         val g = Canvas(b); g.scale(scale, scale)
-        val scene = ForkScene(r.fork, w, h, if (same) r.match.branch else -1, if (diff) "和 Google 不同，看路標" else null, ForkScene.RED)
+        val scene = ForkScene(r.fork, w, h, r.mark, r.sign, r.title, if (name) r.road else "")
         for (o in scene.build()) op(g, o)
         ForkArt(scene, b, scale)
     }
@@ -561,8 +547,13 @@ object ArtRenderer {
             is Op.Disc -> g.drawCircle(o.cx, o.cy, o.r, paint(o.color))
             is Op.Arc -> g.drawArc(RectF(o.cx - o.r, o.cy - o.r, o.cx + o.r, o.cy + o.r), o.from, o.sweep, false, paint(o.color, Paint.Style.STROKE).apply { strokeWidth = o.w; strokeCap = Paint.Cap.ROUND })
             is Op.Frame -> g.drawRoundRect(RectF(o.x, o.y, o.x + o.w, o.y + o.h), o.r, o.r, paint(o.color, Paint.Style.STROKE).apply { strokeWidth = o.line })
-            is Op.Num, is Op.Chip, is Op.Arrow -> {}                      // scene() 自己畫
-            is Op.Label -> { val p = small(o.size, o.color); while (p.measureText(o.s) > o.maxW && p.textSize > o.min) p.textSize -= 1; g.centerText(o.s, o.cx, o.cy, p) }
+            is Op.Num -> text(g, face(o.style), o.s, o.x, o.cy, o.maxW, o.size, o.color, o.align)
+            is Op.Chip -> {
+                val f = face(o.style); val q = fitRuns(f, o.s, o.maxW - 24, o.size); val w = runs(f, o.s, q, 0).sumOf { it.second.measureText(it.first).toDouble() }.toFloat() + 24
+                val x = when (o.align) { 0 -> o.x - w / 2; 1 -> o.x; else -> o.x - w }; val h = q * 1.16f
+                g.drawRoundRect(RectF(x, o.cy - h / 2, x + w, o.cy + h / 2), 10f, 10f, paint(o.back))
+                text(g, f, o.s, x + 12, o.cy, o.maxW, q, o.color, 1)
+            }
             is Op.Pill -> {
                 val p = small(o.size, 0xFF1B2432.toInt()); val w = p.measureText(o.s) + 30
                 g.drawRoundRect(RectF(o.cx - w / 2 + 1, o.y + 3, o.cx + w / 2 + 1, o.y + 3 + o.h), o.h / 2, o.h / 2, paint(0x590D1A33))
@@ -598,10 +589,6 @@ object ArtRenderer {
         return b
     }
 
-    private fun km(n: NavStep) = n.meters?.let {
-        if (it >= 1000) "%.1f".format(java.util.Locale.US, it / 1000.0).removeSuffix(".0") + " km" else "$it m"
-    } ?: ""
-
     /** 接近測速點或區間測速中；超速時整個變紅 */
     private fun alert(s: DriveState): Bitmap {
         val (b, g) = canvas()
@@ -628,35 +615,11 @@ object ArtRenderer {
         return b
     }
 
-    /** 深灰＝一般轉彎，綠＝交流道或岔路，橘黃＝300 公尺內 */
-    fun nav(n: NavStep, icon: Bitmap?, speed: Int?): Bitmap {
-        val (b, g) = canvas()
-        val near = n.important && (n.meters ?: Int.MAX_VALUE) <= 300
-        g.drawColor(if (near) NEAR else if (n.important) ROAD_GREEN else 0xFF33353B.toInt())
-        val fg = if (near) 0xFF1A1413.toInt() else Color.WHITE
-        g.save(); g.translate(C - 84f, 4f); arrow(g, 168f, n, icon, fg); g.restore()
-        g.centerText(km(n), C, 204f, fit(paint(fg).apply { typeface = BLACK }, km(n), 290f, 62f))
-        val t = n.instruction.take(8)
-        g.centerText(t, C, 256f, fit(small(44f, fg), t, 300f, 44f))
-        speed?.let { g.centerText("$it km/h", C, 298f, small(30f, fg)) }
-        return b
-    }
-
-    /** 手機畫面上的箭頭方塊 */
-    fun navTile(n: NavStep, icon: Bitmap?): Bitmap {
-        val b = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888); val g = Canvas(b)
-        val near = n.important && (n.meters ?: Int.MAX_VALUE) <= 300
-        g.drawColor(if (near) 0xFFFFB020.toInt() else if (n.important) 0xFF16733A.toInt() else 0xFF2B2B2E.toInt())
-        g.translate(24f, 24f); arrow(g, 192f, n, icon, if (near) 0xFF1A1413.toInt() else Color.WHITE)
-        return b
-    }
-
     /**
      * 岔路圖：要走的那條粗而亮，不走的變淡。
      * 左右不明時改用 Google 的箭頭圖，不自行猜方向。
      */
-    fun arrow(g: Canvas, s: Float, n: NavStep, icon: Bitmap?, color: Int) {
-        val side = n.side
+    fun arrow(g: Canvas, s: Float, side: NavStep.Side?, icon: Bitmap?, color: Int) {
         if (side == null) {
             if (icon != null) {
                 val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -675,17 +638,11 @@ object ArtRenderer {
             g.drawPath(Path().apply { moveTo(0f, -s * 0.17f); lineTo(s * 0.17f, s * 0.08f); lineTo(-s * 0.17f, s * 0.08f); close() }, paint(color))
             g.restore()
         }
-        if (n.action == NavStep.Action.TURN) {
-            st.strokeWidth = s * 0.13f
-            g.drawPath(Path().apply { moveTo(s * 0.32f, s * 0.90f); lineTo(s * 0.32f, s * 0.50f); quadTo(s * 0.32f, s * 0.32f, s * 0.50f, s * 0.32f); lineTo(s * 0.68f, s * 0.32f) }, st)
-            head(s * 0.76f, s * 0.32f, 90f)
-        } else {
-            st.strokeWidth = s * 0.09f; st.alpha = 95
-            g.drawLine(s * 0.36f, s * 0.60f, s * 0.36f, s * 0.12f, st)     // 不走的主線
-            st.strokeWidth = s * 0.14f; st.alpha = 255
-            g.drawPath(Path().apply { moveTo(s * 0.36f, s * 0.92f); lineTo(s * 0.36f, s * 0.70f); quadTo(s * 0.38f, s * 0.54f, s * 0.52f, s * 0.44f); lineTo(s * 0.68f, s * 0.31f) }, st)
-            head(s * 0.75f, s * 0.255f, 51f)
-        }
+        st.strokeWidth = s * 0.09f; st.alpha = 95
+        g.drawLine(s * 0.36f, s * 0.60f, s * 0.36f, s * 0.12f, st)     // 不走的主線
+        st.strokeWidth = s * 0.14f; st.alpha = 255
+        g.drawPath(Path().apply { moveTo(s * 0.36f, s * 0.92f); lineTo(s * 0.36f, s * 0.70f); quadTo(s * 0.38f, s * 0.54f, s * 0.52f, s * 0.44f); lineTo(s * 0.68f, s * 0.31f) }, st)
+        head(s * 0.75f, s * 0.255f, 51f)
         g.restore()
     }
 
@@ -699,7 +656,7 @@ class ForkView(c: Context, a: AttributeSet?) : androidx.appcompat.widget.AppComp
     private var art: ArtRenderer.ForkArt? = null
 
     fun show(r: RoadPic) {
-        val n = ArtRenderer.fork(r, 360, 440, resources.displayMetrics.density.coerceAtMost(3f))
+        val n = ArtRenderer.fork(context, r, 360, 440, resources.displayMetrics.density.coerceAtMost(3f), true)
         if (n !== art) { art = n; setImageBitmap(n.base) }
     }
 

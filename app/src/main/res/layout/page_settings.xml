@@ -29,8 +29,6 @@
             <tw.tcri.speedcam.TabsView android:id="@+id/segCardIdle" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
             <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp" android:text="測速（含超速、區間、已通過）" />
             <tw.tcri.speedcam.TabsView android:id="@+id/segCardCam" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
-            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp" android:text="交流道（「交流道圖」開著而且路名對得上時，先顯示圖）" />
-            <tw.tcri.speedcam.TabsView android:id="@+id/segCardNav" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         </LinearLayout>
     </LinearLayout>
     <LinearLayout style="@style/Card">
@@ -73,7 +71,7 @@
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_tone" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
                 <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="提示音" />
-                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="點選後會試聽；鋼琴 1 到 3 越來越低；開車時聽不清楚就選 1 或嗶聲" />
+                <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="點選後會試聽。漸近音像雷達，越近越急；鋼琴 1 到 3 越來越低" />
             </LinearLayout>
         </LinearLayout>
         <tw.tcri.speedcam.TabsView android:id="@+id/segTone" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
@@ -119,12 +117,12 @@
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
             <Button android:id="@+id/demoOver" style="@style/Chip" android:text="超速" />
-            <Button android:id="@+id/demoExit" style="@style/Chip" android:text="交流道" />
-            <Button android:id="@+id/demoFork" style="@style/Chip" android:text="靠左靠右" />
+            <Button android:id="@+id/demoExit" style="@style/Chip" android:text="下交流道" />
+            <Button android:id="@+id/demoFork" style="@style/Chip" android:text="匝道岔路" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
             <Button android:id="@+id/demoPass" style="@style/Chip" android:text="通過測速點" />
-            <Button android:id="@+id/demoRoad" style="@style/Chip" android:text="交流道圖" />
+            <Button android:id="@+id/demoRoad" style="@style/Chip" android:text="上交流道" />
         </LinearLayout>
     </LinearLayout>
     <LinearLayout style="@style/Card">
@@ -132,15 +130,14 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical">
             <ImageView android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/ic_s_fork" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical" android:paddingTop="8dp" android:paddingBottom="8dp">
-                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="交流道畫面" />
-                <TextView android:id="@+id/rowRoadNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" />
+                <TextView style="@style/H" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="交流道提示" />
+                <TextView android:id="@+id/rowRoadNote" style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="只有 Google 地圖導航中，而且要上下國道、快速道路、高架時才出現；圖上寫要走哪條路" />
             </LinearLayout>
         </LinearLayout>
-        <tw.tcri.speedcam.TabsView android:id="@+id/segRoad" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         <LinearLayout android:id="@+id/boxFork" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
             <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="國道主線，幾公尺前出現" />
             <tw.tcri.speedcam.TabsView android:id="@+id/segForkFar" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
-            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="匝道、快速道路、市區高架，幾公尺前出現" />
+            <TextView style="@style/B" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="其他（上交流道、匝道、快速道路、市區高架）" />
             <tw.tcri.speedcam.TabsView android:id="@+id/segForkNear" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginBottom="10dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/rowNav" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground">

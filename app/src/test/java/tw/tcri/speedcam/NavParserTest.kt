@@ -99,27 +99,37 @@ class NavParserTest {
         assertTrue("在上面 $hit/$up", hit >= up * 0.97); assertTrue("誤判 $wrong/$flat", wrong <= flat * 0.03)
     }
 
-    /** 重播真實導航，把「在高架上只寫路名」的出口也找出來；回傳 提醒時的內容 */
-    private fun prompts(name: String): List<String> {
+    /** 重播真實導航，回傳 提醒的語音 與 畫面上出現過的交流道 */
+    private fun replay(name: String): Pair<List<String>, List<String>> {
         val net = RoadNet(java.io.File("src/main/assets/express.txt").readText()); val dir = "src/test/resources/nav/$name"
+        val forks = ForkNet(java.io.File("src/main/assets/forks.txt").readText())
         val nav = java.io.File("$dir.nav.txt").readLines().mapNotNull { Regex("(\\d+)-(\\d+) (\\d+):(\\d+):(\\d+) 標題=(.*?)｜內文=(.*?)｜").find(it)?.groupValues }.map { g ->
             java.time.LocalDateTime.of(2026, g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt()).toEpochSecond(java.time.ZoneOffset.UTC) to NavParser.parse(g[6], g[7]) }
         val track = java.io.File("$dir.track.txt").readLines().map { l -> l.split(' ').map { it.toDouble() } }
-        val sense = RoadSense(); val road = NavRoad(); val voice = NavAnnouncer(); var k = 0; val out = ArrayList<String>()
+        val sense = RoadSense(); val road = NavRoad(); val voice = NavAnnouncer(); var k = 0; val out = ArrayList<String>(); val pics = ArrayList<String>()
+        val guide = RoadGuide(forks, net); var last: NavStep? = null; var at = 0L; var key = ""; var shown: NavSign? = null
         for ((i, p) in track.withIndex()) {
             val on = if (sense.bySpeed) null else sense.on
-            while (k < nav.size && nav[k].first <= p[0].toLong()) { val n = nav[k++].second; road.next(n, on); n?.let { voice.next(road.real(it, on)) }?.let { out.add("${sense.on.label}｜$it") } }
+            while (k < nav.size && nav[k].first <= p[0].toLong()) { at = nav[k].first; last = nav[k++].second; road.next(last, on); last?.let { road.road(it, on) }?.takeIf { !it.guess || shown == it.sign }?.let { voice.next(it) }?.let { out.add("${sense.on.label}｜$it") } }
             val q = track[minOf(i + 1, track.size - 1)]
-            sense.update(Fix(p[0].toLong() * 1000, p[1], p[2], p[3], Geo.bearing(p[1], p[2], q[1], q[2])), net, road.on)
+            val f = Fix(p[0].toLong() * 1000, p[1], p[2], p[3], Geo.bearing(p[1], p[2], q[1], q[2]))
+            sense.update(f, net, road.on)
+            val pic = guide.update(f, sense.on, AlertEngine.Level.AUTO, last?.let { road.road(it, on) }, p[0].toLong() - at, null, road.name)
+            shown = pic?.sign
+            if ((pic?.key ?: "") != key) { key = pic?.key ?: ""; pic?.let { pics.add("${it.sign.text}｜${it.title}｜${it.left}｜${it.side}｜${if (it.fork.lat == 0.0) "示意" else "圖資"}") } }
         }
-        return out
+        return out to pics
     }
 
     @Test fun exitsWithRoadNameOnly() {
-        val a = prompts("taipei-jianguo"); val b = prompts("daxi-tai66"); val c = prompts("bade-guodao2")
-        assertTrue("從高架下辛亥路要提醒 $a", a.any { it.endsWith("前方 2 公里，下交流道，辛亥路二段") } && a.any { it.endsWith("｜下交流道，辛亥路二段") })
-        assertTrue("下去之後的路口不算交流道 $b", b.none { "新屋" in it || "青年路" in it } && b.any { "幼獅" in it })
-        assertTrue("平面道路不可以說下交流道 $c", c.none { "下交流道" in it })
+        val (a, pa) = replay("taipei-jianguo"); val (b, pb) = replay("daxi-tai66"); val (c, pc) = replay("bade-guodao2")
+        for ((n, v, p) in listOf(Triple("建國高架", a, pa), Triple("台66→國1", b, pb), Triple("八德", c, pc))) println("$n\n  語音 " + v.joinToString("\n  語音 ") + "\n  畫面 " + p.joinToString("\n  畫面 "))
+        assertTrue("從高架下辛亥路要提醒 $a $pa", a.any { it.endsWith("｜下交流道，辛亥路二段") } && pa.any { it.startsWith("辛亥路二段｜下交流道") && it.endsWith("圖資") })
+        // 這段 Google 以為車在高架下的建國北路：南京東路、長安東路都是平面路口，不能說成下交流道
+        for (w in listOf("民生東路", "建國北路", "南京東路", "長安東路", "市民大道", "松江路")) assertTrue("$w $a $pa", (a + pa).none { w in it })
+        assertTrue("下交流道要寫往哪裡，下去後要寫走哪條 $pb", pb.any { it.startsWith("67 幼獅｜下交流道") } && pb.any { it.startsWith("新屋｜往 新屋") } && pb.any { it.startsWith("青年路｜往 青年路") })
+        assertTrue("$b", b.any { it.endsWith("｜往新屋") } && b.none { "青年路二段" in it })
+        assertTrue("平面道路不可以說下交流道 $c", c.none { "下交流道" in it } && pc.all { it.startsWith("國道1號") })
     }
 
     @Test fun pickOtherFieldsWhenTitleIsEmpty() {
