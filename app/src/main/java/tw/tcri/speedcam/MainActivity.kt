@@ -380,7 +380,7 @@ class MainActivity : AppCompatActivity() {
                 String.format(Locale.US, "剩 %.1f / %.1f 公里", sec.remaining / 1000, sec.total / 1000), sc
             )
         }
-        ring(cam?.id ?: sec?.cam?.id ?: nav?.takeIf { it.important }?.key)
+        ring(cam?.id ?: sec?.cam?.id ?: DriveBus.road?.key)
     }
 
     private fun block(id: Int, color: Int) {
