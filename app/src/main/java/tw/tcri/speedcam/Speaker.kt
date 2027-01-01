@@ -197,11 +197,12 @@ class Speaker(private val ctx: Context) {
         fun far(now: Long) = ((left - kmh / 3.6 * (now - at) / 1000) / from).coerceIn(0.0, 1.0)
     }
     @Volatile private var gap = Gap(0, 1, 0, 0L)
-    @Volatile private var radarOn = false
+    /** 第幾次開始；停下或重新開始時會變，舊的那條就自己結束，不會兩條一起響 */
+    @Volatile private var radarId = 0
 
     /** 漸近音用一條連續的聲音播，不是一聲一聲開關：車機切換音源才不會吃掉開頭，快的時候也不會亂掉 */
     private fun startRadar() {
-        radarOn = true
+        val id = ++radarId
         holdMusic(3000)
         val volume = Prefs.gain(ctx); val head = maxOf(0L, chimeEnds - loopSeen) + Chime.LEAD_MS
         kotlin.concurrent.thread(name = "radar", priority = Thread.MAX_PRIORITY) {
@@ -213,7 +214,7 @@ class Speaker(private val ctx: Context) {
                     .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(size).build()
                 t.setVolume(volume); t.play()
                 var quiet = (head / 20).toInt()                 // 等前一個提示音響完
-                while (radarOn) {
+                while (radarId == id) {
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - loopSeen > 3000) { main.post { stopLoop() }; break }
                     val b = if (quiet-- > 0) ShortArray(n) else r.block(n, gap.far(now), if (pending > 0) .4f else 1f)
@@ -229,7 +230,7 @@ class Speaker(private val ctx: Context) {
 
     private fun stopLoop() {
         if (!looping) return
-        looping = false; radarOn = false
+        looping = false; radarId++
         main.removeCallbacks(loop)
         main.removeCallbacks(release); main.postDelayed(release, maxOf(0L, chimeEnds - android.os.SystemClock.elapsedRealtime()) + 900)
         android.util.Log.i("SpeedCam", "靠近提示音結束，響了 $pairs 次")
