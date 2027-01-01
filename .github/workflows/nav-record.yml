@@ -7,6 +7,10 @@ on:
         description: Android 版本（34＝存回測試資料；其他只印出通知內容，用來查格式）
         type: string
         default: '34'
+      save:
+        description: 把錄到的通知存回測試資料
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -40,7 +44,7 @@ jobs:
           profile: pixel_6
           script: PROBE=${{ (inputs.api || '34') != '34' }} bash tools/nav_record.sh ${{ matrix.name }} ${{ matrix.args }}
       - name: 存回紀錄
-        if: (inputs.api || '34') == '34'
+        if: (inputs.api || '34') == '34' && inputs.save
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

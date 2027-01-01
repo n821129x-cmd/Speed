@@ -22,6 +22,7 @@ for g in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb 
 adb shell settings put secure location_mode 3
 adb shell cmd notification allow_listener $P/$P.NavListener
 adb shell cmd locale set-app-locales $G --locales zh-TW
+adb shell run-as $P mkdir -p files/icons
 adb shell am start -W -n $P/.MainActivity --ez start true >/dev/null; sleep 3      # 開始提醒後才會記錄
 python3 - $N <<'PY' & F=$!
 import subprocess,sys,time
@@ -53,4 +54,18 @@ wait $F; sleep 3
 adb shell "run-as $P cat files/nav_log.txt" | tr -d '\r' > $O/$N.nav.txt
 echo "時區 $(adb shell date +%z)" >> $O/$N.nav.txt
 wc -l $O/$N.*
+# 每種下一步的箭頭圖，用文字畫在紀錄裡，查左右判斷用
+mkdir -p /tmp/ic; adb exec-out run-as $P tar -C files -cf - icons | tar -C /tmp/ic -xf -
+python3 - <<'PY'
+import glob,os
+try: from PIL import Image
+except ImportError: os.system('pip install -q pillow --break-system-packages'); from PIL import Image
+t=[l.rstrip('\n').split(' ',1) for l in open('/tmp/ic/icons/list.txt',encoding='utf-8')]; seen=set()
+for f in sorted(glob.glob('/tmp/ic/icons/*.png')):
+    k=int(os.path.basename(f)[:-4]); txt=min(t,key=lambda x:abs(int(x[0])-k))[1]; road=txt.split('｜',1)[-1]
+    im=Image.open(f).convert('RGBA'); a=im.resize((32,32)); key=(road,a.tobytes())
+    if key in seen: continue
+    seen.add(key); print('圖示',txt)
+    for y in range(32): print('圖| '+''.join(' ' if p[3]<60 else '.' if p[3]<170 else '#' for p in (a.getpixel((x,y)) for x in range(32))))
+PY
 exit 0

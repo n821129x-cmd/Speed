@@ -55,7 +55,14 @@ class NavListener : NotificationListenerService() {
             Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, 160, 160); d.draw(Canvas(it)) }
         } } catch (e: Exception) { null }
         activeKey = sbn.key
+        if (icon != null) dump(icon, "$title｜$text")
         main.post { NavBus.set(applicationContext, step, icon) }
+    }
+
+    /** 錄製工具（tools/nav_record.sh）先建好 files/icons 才會存箭頭圖，平常不存 */
+    private fun dump(b: Bitmap, text: String) {
+        val d = File(filesDir, "icons"); if (!d.isDirectory) return
+        try { File(d, "${System.currentTimeMillis()}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; File(d, "list.txt").appendText("${System.currentTimeMillis()} $text\n") } catch (_: Exception) {}
     }
 
     /** 讀出下一步；第二個值＝這是不是導航中的通知 */
